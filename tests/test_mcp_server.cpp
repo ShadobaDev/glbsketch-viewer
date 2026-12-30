@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -107,11 +108,37 @@ TEST(McpServer, RefusesAMethodItDoesNotHave)
     EXPECT_EQ(errorOf(asked(server, request("prompts/list"))), -32601);
 }
 
+TEST(McpServer, CallsAToolForClientsOfBothKinds)
+{
+    const viewer::Tool echo{"echo", "Echo", "Says it again.", {{"type", "object"}}, [](const json& arguments) {
+                                if (!arguments.contains("words"))
+                                    throw std::runtime_error("no words");
+                                return json::array({viewer::text(arguments["words"])});
+                            }};
+    McpServer  server("1", {echo});
+    json       call   = modern("tools/call");
+    call["params"].update({{"name", "echo"}, {"arguments", {{"words", "hello"}}}});
+    const json result = asked(server, call)["result"];
+    EXPECT_EQ(result["content"], json::parse(R"([{"type":"text","text":"hello"}])"));
+    EXPECT_EQ(result["isError"], false);
+    EXPECT_EQ(result["resultType"], "complete");
+    EXPECT_FALSE(result.contains("ttlMs"));
+    EXPECT_EQ(asked(server, modern("tools/list"))["result"]["tools"][0]["name"], "echo");
+
+    static_cast<void>(server.answer(request("initialize").dump()));
+    const json failed = asked(server, request("tools/call", {{"name", "echo"}}))["result"]; // no arguments at all
+    EXPECT_EQ(failed["isError"], true);
+    EXPECT_EQ(failed["content"][0]["text"], "no words");
+    EXPECT_EQ(errorOf(asked(server, request("tools/call", {{"name", "other"}}))), -32602);
+    EXPECT_EQ(errorOf(asked(server, request("tools/call"))), -32602);
+    EXPECT_EQ(errorOf(asked(server, request("tools/call", {{"name", "echo"}, {"arguments", 5}}))), -32602);
+}
+
 TEST(McpServer, AnswersWhatIsNoRequestWithAnError)
 {
     McpServer  server("1");
     const auto answerTo = [&](const std::string& message) { return json::parse(server.answer(message)); };
-    for (const char* broken : {"{", "nonsense", "\"\xC5", "{\"id\":1,\"method\":\"\xFF\"}"}) {
+    for (const char* broken : {"{", "nonsense", "\"\xC5", "{\"id\":1,\"method\":\"\xFF\"}", "1e999"}) {
         const json answer = answerTo(broken);
         EXPECT_EQ(errorOf(answer), -32700) << broken;
         EXPECT_FALSE(answer.contains("id"));

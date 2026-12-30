@@ -13,10 +13,13 @@
 #ifndef GLBSKETCH_VIEWER_MCP_SERVER_HPP
 #define GLBSKETCH_VIEWER_MCP_SERVER_HPP
 
+#include "tool.hpp"
+
 #include <nlohmann/json_fwd.hpp>
 
 #include <iosfwd>
 #include <string>
+#include <vector>
 
 namespace viewer {
 
@@ -29,8 +32,11 @@ namespace viewer {
  */
 class McpServer {
 public:
-    /// \param version This program's, told to the client.
-    explicit McpServer(std::string version);
+    /**
+     * \param version This program's, told to the client.
+     * \param tools   What it offers, in the order it is told.
+     */
+    explicit McpServer(std::string version, std::vector<Tool> tools = {});
 
     /**
      * \brief Answers one message.
@@ -45,9 +51,12 @@ public:
 private:
     [[nodiscard]] nlohmann::json resultOf(const std::string& method, const nlohmann::json& params);
     [[nodiscard]] nlohmann::json serverInfo() const;
+    [[nodiscard]] nlohmann::json toolList() const;
+    [[nodiscard]] nlohmann::json called(const nlohmann::json& params) const;
 
-    std::string m_version;
-    bool        m_begun = false; //!< A client of the older kind has sent `initialize`.
+    std::string       m_version;
+    std::vector<Tool> m_tools;
+    bool              m_begun = false; //!< A client of the older kind has sent `initialize`.
 };
 
 } // namespace viewer

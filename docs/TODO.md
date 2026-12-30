@@ -19,10 +19,6 @@ work happens in.
 
 ## Before the first release: 0.1.0
 
-- **What is in a scene:** its things by name and version, their sizes and where they stand.
-- **What it looks like:** a picture from a starting shot of a thing or from a camera told in full, with what is seen in it and how much of the picture
-  each thing takes. Needs a small library to write a compressed PNG.
-- **What is at a point of a picture,** and how far.
 - **Several views on one sheet,** so that one question is enough for a review.
 - **Colours by thing,** with their names, so that an assistant knows what it is looking at.
 - **CI** on every toolchain, and **programs ready to run** for Windows and Linux with each release.
