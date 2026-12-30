@@ -56,7 +56,7 @@ constexpr std::size_t k_mostPoints = 50;                        //!< Asked of on
 constexpr std::size_t k_mostSubjects = 255;                     //!< glbsketch tells so many things apart at once.
 
 constexpr int         k_mostViews  = 6;                         //!< On one sheet: more would be too small to tell anything from.
-constexpr float       k_leastDeep = 0.0001f, k_mostDeep = 10;     //!< Of check, in metres.
+constexpr float       k_leastMove = 0.001f, k_mostMove = 10;      //!< Of check, in metres.
 constexpr double      k_millimetres = 1000;                     //!< In a metre.
 constexpr int         k_sheetWidth = 1600, k_sheetHeight = 1200; //!< Of a sheet nobody told the size of.
 constexpr float       k_wall       = 0.5f;                      //!< A wall is thinner than this, in metres,
@@ -533,13 +533,25 @@ std::string told(const std::string& title, const std::vector<std::string>& lines
     return lines.size() > k_mostThings ? out + std::format("  and {} more\n", lines.size() - k_mostThings) : out;
 }
 
+/// Two things in each other: how far and which way one has to go to come free, the smaller, or the one that is lifted and not sunk.
+std::string wayOut(const std::vector<Object>& things, const Checked::Through& through)
+{
+    const auto  size    = [](const Object& o) { return std::hypot(o.box.high.x - o.box.low.x, o.box.high.y - o.box.low.y, o.box.high.z - o.box.low.z); };
+    const bool  first   = through.move.z > 0 || (!(through.move.z < 0) && size(things[through.first]) < size(things[through.second]));
+    const float sign    = first ? 1.f : -1.f, x = through.move.x * sign, y = through.move.y * sign, z = through.move.z * sign; // along one axis: the other two are nothing
+    const float far     = std::max({std::abs(x), std::abs(y), std::abs(z)});
+    const char* towards = z > 0 ? "up" : x > 0 ? "towards +x" : x < 0 ? "towards -x" : y > 0 ? "towards +y" : "towards -y";
+    return std::format("{} has to move {} ({}) to come free of {}, at {}", quoted(things[first ? through.first : through.second]), millimetres(far), towards,
+                       quoted(things[first ? through.second : through.first]), place(through.at));
+}
+
 json tellCheck(const json& arguments)
 {
     Arguments                      given(arguments);
     const Scene                    scene = sceneOf(given);
     Shot                           shot;
     const std::vector<std::string> absent = show(given, scene, shot);
-    const CheckOptions             how{.deeper = given.number("deeper", k_leastDeep, k_mostDeep).value_or(CheckOptions{}.deeper)};
+    const CheckOptions             how{.least = given.number("least", k_leastMove, k_mostMove).value_or(CheckOptions{}.least)};
     given.nothingElse();
     if (!absent.empty())
         refuseAbsent(absent);
@@ -549,8 +561,8 @@ json tellCheck(const json& arguments)
     const auto               there  = drawnObjects(scene, shot);
     const Checked            found  = check(scene, there, how).value();
     std::vector<std::string> through, hanging, unsure, others;
-    for (const auto& [first, second, depth, at] : found.through)
-        through.push_back(std::format("{} and {}, {} deep at {}", quoted(things[first]), quoted(things[second]), millimetres(depth), place(at)));
+    for (const Checked::Through& one : found.through)
+        through.push_back(wayOut(things, one));
     for (const auto& [object, nearest, distance] : found.hanging)
         hanging.push_back(quoted(things[object]) + (nearest ? std::format(", {} from {}", millimetres(distance), quoted(things[*nearest])) : ""));
     for (const auto& [first, second] : found.unsure)
@@ -560,7 +572,7 @@ json tellCheck(const json& arguments)
             others.push_back(quoted(things[i]));
 
     std::string out = std::format("{} things checked.\n", there.size());
-    out += through.empty() ? std::format("None goes through another deeper than {}.\n", millimetres(how.deeper)) : told("Go through each other, at least so deep:", through);
+    out += through.empty() ? std::format("None goes through another by more than {}.\n", millimetres(how.least)) : told("Go through each other, with the shortest way for one to come free:", through);
     out += hanging.empty() ? "None hangs in the air.\n" : told("Hang in the air, joined to nothing that stands, with the nearest thing:", hanging);
     if (!unsure.empty())
         out += told("Meet, but how deep cannot be told, as both have holes in their surface:", unsure);
@@ -633,13 +645,13 @@ std::vector<Tool> sceneTools()
          "Tells what is in a GLB file: each thing at the top of the scene with its size and where it stands. Things named door@shut and door@open are versions of one door, of which a picture shows one.",
          {{"type", "object"}, {"properties", {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}}}}, {"required", json::array({"file"})}, {"additionalProperties", false}}, tellScene},
         {"check", "Check a scene for mistakes",
-         "Tells which things go through each other, how deep and where, and which hang in the air. It is counted from the shapes, so it finds what is easily missed in a picture. It tells what is so, and you judge: "
+         "Tells which things go through each other, how far one has to move to come free and where they meet, and which hang in the air. It is counted from the shapes, so it finds what is easily missed in a picture. It tells what is so, and you judge: "
          "a lamp may hang, a person sinks into a seat, a window sits in its wall. Look at each place it tells before calling it a mistake: look with to at that point.",
          {{"type", "object"},
           {"properties",
            {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}},
             {"show", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Versions to check, as \"door@open\". Of a thing with versions the first is checked, unless said here."}}},
-            {"deeper", {{"type", "number"}, {"description", "Metres; what is less deep only touches. 0.01 as a rule."}}}}},
+            {"least", {{"type", "number"}, {"description", "Metres; what comes free by moving less only touches. 0.01 as a rule."}}}}},
           {"required", json::array({"file"})},
           {"additionalProperties", false}},
          tellCheck},

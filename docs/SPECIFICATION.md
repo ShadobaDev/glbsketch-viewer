@@ -27,7 +27,7 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 | Tool | Given | Answers |
 |---|---|---|
 | `scene` | `file` | each thing's name, size and place, up to 500 of them |
-| `check` | `file`; which versions, how deep is too deep | which things go through each other, how deep and where; which hang in the air, how far from the nearest; which versions were not checked |
+| `check` | `file`; which versions, how little only touches | which things go through each other, how far and which way one has to move to come free, the smaller or the one that is lifted, and where they meet; which hang in the air, how far from the nearest; which versions were not checked |
 | `look` | `file`; from where, which versions, what to hide, the size, a grid, things to colour; or several `views` | a PNG; where the camera stood; what is seen, how much of the picture it takes and where; what is not seen; what was left out |
 | `at` | the same, and up to 50 `points` of the picture | what thing is at each, where in the scene, how far |
 

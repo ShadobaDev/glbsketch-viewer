@@ -226,14 +226,14 @@ TEST_F(SceneTools, ChecksWhatGoesThroughWhatAndWhatHangs)
     b.box("lid@off", {3, 3, 1}, {3.5f, 3.5f, 1.1f});
     const std::string path = file(u8"post.glb", b.write());
     const std::string out  = told("check", {{"file", path}});
-    EXPECT_TRUE(has(out, "5 things checked.\nGo through each other, at least so deep:\n  \"table\" and \"post\", ")) << out;
+    EXPECT_TRUE(has(out, "5 things checked.\nGo through each other, with the shortest way for one to come free:\n  \"table\" has to move 300 mm (towards +y) to come free of \"post\", at (")) << out;
     EXPECT_TRUE(has(out, "Hang in the air, joined to nothing that stands, with the nearest thing:\n  \"cup\", 150 mm from \"table\"\n")) << out;
     EXPECT_TRUE(has(out, "Not checked, another version being there; give them in show: \"lid@off\".")) << out;
     EXPECT_TRUE(has(told("check", {{"file", path}, {"show", {"lid@off"}}}), "\"lid@off\", 1000 mm from \"floor\"")) << told("check", {{"file", path}, {"show", {"lid@off"}}});
-    EXPECT_TRUE(has(told("check", {{"file", path}, {"deeper", 5}}), "None goes through another deeper than 5000 mm."));
+    EXPECT_TRUE(has(told("check", {{"file", path}, {"least", 5}}), "None goes through another by more than 5000 mm."));
 
     EXPECT_EQ(told("check", {{"file", file(u8"room.glb", room())}, {"show", {"door@shut"}}}),
-              "3 things checked.\nNone goes through another deeper than 10 mm.\nNone hangs in the air.\nNot checked, another version being there; give them in show: \"door@open\".\n");
+              "3 things checked.\nNone goes through another by more than 10 mm.\nNone hangs in the air.\nNot checked, another version being there; give them in show: \"door@open\".\n");
 }
 
 TEST_F(SceneTools, TellsWhatIsAtPlacesOfThePicture)
@@ -284,7 +284,7 @@ TEST_F(SceneTools, SaysWhatIsWrongWithACall)
     EXPECT_TRUE(has(refused({{"views", {{{"strat", "eye"}}}}}), "no argument strat"));
     EXPECT_TRUE(has(refused({{"views", {{{"start", "eye"}, {"from", {0, 0, 1}}}}}}), "not both"));
     EXPECT_TRUE(has(refused({{"show", {"door@ajar"}}}, "check"), "\"door@ajar\""));
-    EXPECT_TRUE(has(refused({{"deeper", 0}}, "check"), "a number from"));
+    EXPECT_TRUE(has(refused({{"least", 0}}, "check"), "a number from"));
     EXPECT_TRUE(has(refused({{"hide", {"floor"}}}, "check"), "no argument hide"));
     EXPECT_TRUE(has(refused(json::object(), "at"), "points"));
     EXPECT_TRUE(has(refused({{"views", {json::object()}}, {"points", {{0, 0}}}}, "at"), "no argument views"));
