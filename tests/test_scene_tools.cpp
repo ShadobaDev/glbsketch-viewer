@@ -140,6 +140,81 @@ TEST_F(SceneTools, TellsMoreThingsApartThanTheLibraryDoesAtOnce)
     EXPECT_TRUE(has(out, "\"box 0\"") && has(out, "\"box 399\"")) << out;
 }
 
+TEST_F(SceneTools, PutsSeveralViewsOnOneSheet)
+{
+    const std::string path  = file(u8"room.glb", room());
+    const json        front = {{"from", {1.5, -2, 1}}, {"yaw", 0}};
+    const json        sheet = asked("look", {{"file", path}, {"size", {160, 160}}, {"start", "whole"}, {"hide", {"floor"}}, {"views", {front, {{"start", "above"}, {"show", {"door@open"}}}, json::object()}}});
+    const std::string out   = sheet[1]["text"];
+    // A view's own place stands in place of the start told beside the views.
+    EXPECT_TRUE(has(out, "Each view is 78 by 78 pixels.")) << out;
+    EXPECT_TRUE(has(out, "View 1, row 1 column 1. Camera: from (1.5, -2, 1), yaw 0")) << out;
+    EXPECT_TRUE(has(out, "View 2, row 1 column 2.") && has(out, "View 3, row 2 column 1.")) << out;
+    EXPECT_TRUE(has(out, "\"crate\"")) << out;
+    EXPECT_TRUE(has(out, "Left out of them all, being hidden, a version not shown, or round the camera: \"floor\".")) << out;
+
+    // A picture is the one its view gives alone.
+    const json alone = asked("look", {{"file", path}, {"size", {80, 64}}, {"views", {front}}});
+    EXPECT_EQ(alone[0], asked("look", {{"file", path}, {"size", {80, 64}}, {"from", {1.5, -2, 1}}, {"yaw", 0}})[0]);
+
+    const std::string away = told("look", {{"file", path}, {"size", {64, 64}}, {"views", {{{"from", {0, -5, 1}}, {"yaw", 180}}}}});
+    EXPECT_TRUE(has(away, "Nothing is seen.") && has(away, "Seen in none of them: \"floor\", \"crate\", \"door@shut\".")) << away;
+}
+
+TEST_F(SceneTools, GoesRoundTheWholeSceneAndTakesTheWallInTheWayOut)
+{
+    GlbBuilder b;
+    b.box("floor", {0, 0, -0.1f}, {4, 8, 0});
+    b.box("ceiling", {0, 0, 2.5f}, {4, 8, 2.6f});
+    b.box("near wall", {0, 0, 0}, {4, 0.1f, 2.5f});
+    b.box("far wall", {0, 7.9f, 0}, {4, 8, 2.5f});
+    b.box("left wall", {0, 0, 0}, {0.1f, 8, 2.5f});
+    b.box("right wall", {3.9f, 0, 0}, {4, 8, 2.5f});
+    b.box("crate", {1, 7, 0}, {2, 8.5f, 1}); // it sticks out of the far wall
+    const std::string path = file(u8"house.glb", b.write());
+    const auto        left = [&](const json& more) {
+        json arguments{{"file", path}, {"size", {100, 80}}};
+        arguments.update(more);
+        const std::string out = told("look", arguments);
+        const auto at = out.find("Left out");
+        return at == out.npos ? out : out.substr(out.find(": ", at) + 2);
+    };
+    EXPECT_EQ(left({{"yaw", 180}}), "\"far wall\".\n");
+    EXPECT_EQ(left({{"yaw", 90}}), "\"left wall\".\n");
+    EXPECT_EQ(left({{"yaw", -90}, {"angle", 200}}), "\"right wall\".\n");
+    EXPECT_EQ(left({{"subject", "crate"}, {"yaw", 180}}), "\"far wall\".\n");
+    EXPECT_EQ(left({{"yaw", 45}, {"pitch", -40}}), "\"ceiling\", \"near wall\", \"left wall\".\n");
+}
+
+TEST_F(SceneTools, GoesRoundASubject)
+{
+    GlbBuilder b;
+    b.box("floor", {-9, -9, -0.1f}, {9, 9, 0});
+    b.box("post", {-0.2f, -0.2f, 0}, {0.2f, 0.2f, 1.7f});
+    const json        call{{"file", file(u8"post.glb", b.write())}, {"subject", "post"}, {"yaw", 120}};
+    const std::string out = told("look", call);
+    EXPECT_TRUE(has(out, "yaw 120,")) << out;
+    json middle      = call;
+    middle["points"] = {{0.5, 0.5}};
+    EXPECT_TRUE(has(told("at", middle), "\"post\"")) << told("at", middle);
+
+    // Told with its version, that one is shown.
+    const std::string open = told("look", {{"file", file(u8"room.glb", room())}, {"subject", "door@open"}});
+    EXPECT_TRUE(has(open.substr(0, open.find("Left out")), "\"door@open\"")) << open;
+}
+
+TEST_F(SceneTools, FillsTheThingsNamedAndTellsWithWhat)
+{
+    const std::string path  = file(u8"room.glb", room());
+    const json        plain{{"file", path}, {"from", {1.5, -2, 1}}, {"yaw", 0}, {"size", {64, 64}}};
+    json              filled = plain;
+    filled["colour"]         = {"door", "crate"};
+    const json answer        = asked("look", filled);
+    EXPECT_TRUE(has(answer[1]["text"], "Coloured: \"door\" red, \"crate\" green.\n")) << answer[1]["text"];
+    EXPECT_NE(answer[0], asked("look", plain)[0]);
+    EXPECT_TRUE(has(answer[1]["text"], asked("look", plain)[1]["text"].get<std::string>())); // else it tells the same
+}
+
 TEST_F(SceneTools, TellsWhatIsAtPlacesOfThePicture)
 {
     const std::string path = file(u8"room.glb", room());
@@ -179,7 +254,16 @@ TEST_F(SceneTools, SaysWhatIsWrongWithACall)
     EXPECT_TRUE(has(refused({{"hide", {5}}}), "a list of names"));
     EXPECT_TRUE(has(refused({{"hide", {"roof"}}, {"show", {"door@ajar"}}, {"subject", "cat"}}), "\"door@ajar\", \"roof\", \"cat\""));
     EXPECT_TRUE(has(refused({{"from", {0, 0, 1}}, {"subject", "crate"}, {"hide", {"crate"}}}), "cannot be turned"));
+    EXPECT_TRUE(has(refused({{"colour", {"cat"}}}), "Not in the scene: \"cat\""));
+    EXPECT_TRUE(has(refused({{"colour", {"crate", "crate"}}}), "twice"));
+    EXPECT_TRUE(has(refused({{"colour", json::array({"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"})}}), "up to 12"));
+    EXPECT_TRUE(has(refused({{"views", json::array()}}), "1 to 6 objects"));
+    EXPECT_TRUE(has(refused({{"views", {5}}}), "1 to 6 objects"));
+    EXPECT_TRUE(has(refused({{"views", {{{"size", {100, 100}}}}}}), "the same for all views"));
+    EXPECT_TRUE(has(refused({{"views", {{{"strat", "eye"}}}}}), "no argument strat"));
+    EXPECT_TRUE(has(refused({{"views", {{{"start", "eye"}, {"from", {0, 0, 1}}}}}}), "not both"));
     EXPECT_TRUE(has(refused(json::object(), "at"), "points"));
+    EXPECT_TRUE(has(refused({{"views", {json::object()}}, {"points", {{0, 0}}}}, "at"), "no argument views"));
     EXPECT_TRUE(has(refused({{"points", {{0.5, 2}}}}, "at"), "from 0 to 1"));
 }
 

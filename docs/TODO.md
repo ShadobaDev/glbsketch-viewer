@@ -19,8 +19,6 @@ work happens in.
 
 ## Before the first release: 0.1.0
 
-- **Several views on one sheet,** so that one question is enough for a review.
-- **Colours by thing,** with their names, so that an assistant knows what it is looking at.
 - **CI** on every toolchain, and **programs ready to run** for Windows and Linux with each release.
 
 ## Later

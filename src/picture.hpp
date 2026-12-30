@@ -15,13 +15,29 @@
 
 #include <glbsketch/drawing.hpp>
 
+#include <array>
+#include <span>
 #include <string>
 #include <string_view>
 
 namespace viewer {
 
-/// The drawing's parts coloured, as RGB row by row: the colours of glbsketch's own tool.
-[[nodiscard]] std::string coloured(const glbsketch::Drawing& drawing);
+using Colour = std::array<float, 3>; //!< Red, green and blue, 0 to 255.
+
+/**
+ * \brief The drawing's parts coloured, as RGB row by row: the colours of glbsketch's own tool.
+ * \param fills Of the drawing's first subjects, in their order: the paper under them has these colours.
+ */
+[[nodiscard]] std::string coloured(const glbsketch::Drawing& drawing, std::span<const Colour> fills = {});
+
+/**
+ * \brief Pictures of one size put on a sheet, row by row, a line between them.
+ * \param columns How many go in a row, one at least. A last row with fewer is filled up with grey.
+ * \param[in,out] width, height Of one picture; then of the sheet.
+ */
+[[nodiscard]] std::string sheetOf(std::span<const std::string> pictures, int columns, int& width, int& height);
+
+constexpr int k_between = 4; //!< Pixels between the pictures of a sheet.
 
 /// An RGB picture as the bytes of a PNG.
 [[nodiscard]] std::string pngOf(int width, int height, const std::string& rgb);

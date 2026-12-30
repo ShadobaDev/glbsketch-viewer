@@ -12,6 +12,7 @@
 
 #include "arguments.hpp"
 
+#include <algorithm>
 #include <format>
 #include <stdexcept>
 
@@ -115,6 +116,16 @@ std::vector<std::vector<float>> Arguments::rows(const std::string& name, std::si
     for (const json& one : *value)
         out.push_back(numbersIn(one, "A list in " + name, count, low, high));
     return out;
+}
+
+std::vector<json> Arguments::objects(const std::string& name, std::size_t most)
+{
+    const json* value = find(name);
+    if (!value)
+        return {};
+    if (!value->is_array() || value->empty() || value->size() > most || !std::ranges::all_of(*value, &json::is_object))
+        refuse(name, std::format("a list of 1 to {} objects", most));
+    return {value->begin(), value->end()};
 }
 
 void Arguments::nothingElse() const

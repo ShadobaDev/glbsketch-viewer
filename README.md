@@ -17,7 +17,7 @@ Not released yet. It has three tools; what comes before the first release is in 
 | Tool | Tells |
 |---|---|
 | `scene` | what is in a file: each thing's name, size and place |
-| `look` | what it looks like from a starting shot or from any place, and what is seen in the picture |
+| `look` | what it looks like, from one side or from several on one sheet, and what is seen in the picture |
 | `at` | what is at points of that picture, and how far |
 
 ## Building it

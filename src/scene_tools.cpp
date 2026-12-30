@@ -20,12 +20,15 @@
 #include <glbsketch/shot.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <span>
@@ -50,6 +53,22 @@ constexpr float       k_leastSquare = 0.01f, k_mostSquare = 100; //!< Of the gri
 constexpr std::size_t k_mostThings = 500;                       //!< Told of one scene.
 constexpr std::size_t k_mostPoints = 50;                        //!< Asked of one picture: each goes through the whole scene.
 constexpr std::size_t k_mostSubjects = 255;                     //!< glbsketch tells so many things apart at once.
+
+constexpr int         k_mostViews  = 6;                         //!< On one sheet: more would be too small to tell anything from.
+constexpr int         k_sheetWidth = 1600, k_sheetHeight = 1200; //!< Of a sheet nobody told the size of.
+constexpr float       k_wall       = 0.5f;                      //!< A wall is thinner than this, in metres,
+constexpr float       k_wallsShare = 0.5f;                      //!< and takes more than this of the scene's length and height.
+constexpr float       k_sameSpot   = 0.001f;                    //!< Two points nearer than this are one, in metres.
+constexpr float       k_mostStoodBack = 120;                    //!< A wider picture still has the scene in it from as far as this one, in degrees.
+constexpr float       k_airRound   = 1.05f;                     //!< Left round a scene seen whole.
+
+/// What things are filled with when asked for, told by their names.
+struct Paint {
+    const char* name;
+    Colour      colour;
+};
+constexpr std::array<Paint, 12> k_paints{{{"red", {230, 25, 75}}, {"green", {60, 180, 75}}, {"yellow", {255, 225, 25}}, {"blue", {67, 99, 216}}, {"orange", {245, 130, 49}}, {"purple", {145, 30, 180}},
+                                          {"cyan", {66, 212, 244}}, {"magenta", {240, 50, 230}}, {"lime", {191, 239, 69}}, {"pink", {250, 190, 212}}, {"teal", {70, 153, 144}}, {"brown", {154, 99, 36}}}};
 
 /// To the centimetre, with no more digits than it takes.
 std::string number(double v)
@@ -105,7 +124,17 @@ Scene sceneOf(Arguments& given)
     }
 }
 
-/// What a call looks at: the scene, from where, and how large the picture is.
+struct Size {
+    int width, height;
+};
+
+Size sizeOf(Arguments& given, Size otherwise)
+{
+    const auto size = given.numbers("size", 2, k_leastSide, k_mostSide);
+    return size ? Size{static_cast<int>((*size)[0]), static_cast<int>((*size)[1])} : otherwise;
+}
+
+/// One picture: the scene, from where, and how large.
 struct View {
     Scene scene;
     Shot  shot;
@@ -128,32 +157,84 @@ T choice(Arguments& given, const std::string& name, const std::map<std::string, 
     throw std::invalid_argument(name + " is to be one of: " + all + '.');
 }
 
-View viewOf(Arguments& given)
+/// Whether some thing of the scene has this name, whichever its version.
+bool named(const Scene& scene, const std::string& name)
 {
-    View        view{sceneOf(given), {}, k_width, k_height};
-    const auto& things = view.scene.objects();
-    if (const auto size = given.numbers("size", 2, k_leastSide, k_mostSide)) {
-        view.width  = static_cast<int>((*size)[0]);
-        view.height = static_cast<int>((*size)[1]);
-    }
+    return std::ranges::find(scene.objects(), name, &Object::name) != scene.objects().end();
+}
 
+[[noreturn]] void refuseAbsent(const std::vector<std::string>& absent)
+{
+    throw std::invalid_argument("Not in the scene: " + listed(absent) + ". The tool scene tells the names; hide and colour take one without its version.");
+}
+
+/// Hides the walls and the ceiling the camera has to look through: what is flat, large, and between it and the middle of the scene.
+void hideWallsBefore(View& view)
+{
+    const auto  sides  = [](const Vec3& v) { return std::array<float, 3>{v.x, v.y, v.z}; };
+    const Box   all    = view.scene.box();
+    const auto  camera = sides(view.shot.camera.at), centre = sides(middle(all)), from = sides(all.low), to = sides(all.high);
+    for (const Object& o : view.scene.objects()) {
+        const auto low = sides(o.box.low), high = sides(o.box.high);
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto large = [&](std::size_t other) { return high[other] - low[other] > k_wallsShare * (to[other] - from[other]); };
+            if (high[k] - low[k] < k_wall && large((k + 1) % 3) && large((k + 2) % 3) && (camera[k] < low[k] ? centre[k] > high[k] : camera[k] > high[k] && centre[k] < low[k]))
+                view.shot.hidden.push_back(o.name);
+        }
+    }
+}
+
+/// Puts the camera outside the scene, all of it in the picture, looking the way it looks now.
+void standBack(View& view)
+{
+    const Box   box    = view.scene.box();
+    Camera&     camera = view.shot.camera;
+    const float half   = std::tan(std::min(camera.width, k_mostStoodBack) / 2 * std::numbers::pi_v<float> / 180); // of the longer side, a metre away
+    const float across = view.aspect() >= 1 ? half : half * view.aspect(), down = view.aspect() >= 1 ? half / view.aspect() : half;
+    camera.at          = {};
+    const auto  dot    = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+    const Vec3  right  = slid(camera, 1, 0).at, up = slid(camera, 0, 1).at;
+    const Vec3  ahead{up.y * right.z - up.z * right.y, up.z * right.x - up.x * right.z, up.x * right.y - up.y * right.x};
+    const Vec3  centre = middle(box);
+    float       away   = 0;
+    for (int corner = 0; corner < 8; ++corner) {
+        const Vec3 p{(corner & 1 ? box.high.x : box.low.x) - centre.x, (corner & 2 ? box.high.y : box.low.y) - centre.y, (corner & 4 ? box.high.z : box.low.z) - centre.z};
+        away = std::max({away, std::abs(dot(p, right)) / across - dot(p, ahead), std::abs(dot(p, up)) / down - dot(p, ahead)});
+    }
+    away *= k_airRound;
+    camera.at = {centre.x - ahead.x * away, centre.y - ahead.y * away, centre.z - ahead.z * away};
+}
+
+View viewOf(Arguments& given, const Scene& scene, Size size)
+{
+    View        view{scene, {}, size.width, size.height};
+    const auto& things = view.scene.objects();
+
+    const auto withVersion = [&](const std::string& name) {
+        return std::ranges::find_if(things, [&](const Object& o) { return name == (o.version.empty() ? o.name : o.name + '@' + o.version); });
+    };
     std::vector<std::string> absent;
     for (const std::string& name : given.list("show")) {
-        const auto it = std::ranges::find_if(things, [&](const Object& o) { return name == (o.version.empty() ? o.name : o.name + '@' + o.version); });
+        const auto it = withVersion(name);
         if (it == things.end())
             absent.push_back(json(name).dump());
         else
             view.shot.versions.push_back({it->name, it->version});
     }
-    view.shot.hidden   = given.list("hide");
-    const auto subject = given.words("subject");
+    view.shot.hidden = given.list("hide");
+    auto subject     = given.words("subject");
+    if (subject && !named(scene, *subject))
+        if (const auto it = withVersion(*subject); it != things.end()) { // told with its version: that one is shown
+            view.shot.versions.push_back({it->name, it->version});
+            subject = it->name;
+        }
     for (const std::string& name : view.shot.hidden)
-        if (std::ranges::find(things, name, &Object::name) == things.end())
+        if (!named(scene, name))
             absent.push_back(json(name).dump());
-    if (subject && std::ranges::find(things, *subject, &Object::name) == things.end())
+    if (subject && !named(scene, *subject))
         absent.push_back(json(*subject).dump());
     if (!absent.empty())
-        throw std::invalid_argument("Not in the scene: " + listed(absent) + ". The tool scene tells the names; hide and subject take one without its version.");
+        refuseAbsent(absent);
 
     // From where: a place of one's own, or one of the starting shots.
     const auto from = given.numbers("from", 3, -k_farthest, k_farthest);
@@ -164,28 +245,42 @@ View viewOf(Arguments& given)
     Camera& camera = view.shot.camera;
     if (from)
         camera.at = {(*from)[0], (*from)[1], (*from)[2]};
-    else
-        view.shot = startingShot(view.scene, start, view.aspect(), view.shot, subject.value_or(""));
-
     const auto to = given.numbers("to", 3, -k_farthest, k_farthest);
     const auto yaw = given.number("yaw", -k_mostAngle, k_mostAngle), pitch = given.number("pitch", -k_steepest, k_steepest);
     if (to && (yaw || pitch))
         throw std::invalid_argument("Give to, or yaw and pitch, not both: each says which way the camera looks.");
-    if (to && camera.at.x == (*to)[0] && camera.at.y == (*to)[1] && camera.at.z == (*to)[2])
-        throw std::invalid_argument("to is where the camera stands: it is to be another point.");
-    if (to)
-        camera = aimed(camera, {(*to)[0], (*to)[1], (*to)[2]});
-    else if (from && subject && !yaw && !pitch) {
+    const auto angle = given.number("angle", 1, k_mostAngle);
+    if (from) {
+        camera.yaw   = yaw.value_or(camera.yaw);
+        camera.pitch = pitch.value_or(camera.pitch);
+    } else if (start == Start::Whole && (yaw || pitch)) {
+        camera.yaw   = yaw.value_or(0);
+        camera.pitch = pitch.value_or(0);
+        camera.width = angle.value_or(camera.width);
+        standBack(view);
+        hideWallsBefore(view);
+    } else {
+        view.shot = startingShot(view.scene, start, view.aspect(), view.shot, subject.value_or(""));
+        if (yaw || pitch) // the same thing from another side: round what is in the middle of the picture
+            if (const auto seen = seenAt(view.scene, view.shot, view.aspect(), 0.5f, 0.5f)) {
+                camera = orbited(camera, seen->point, yaw.value_or(camera.yaw) - camera.yaw, pitch.value_or(camera.pitch) - camera.pitch);
+                hideWallsBefore(view);
+            }
+    }
+    if (to) {
+        const Vec3 point{(*to)[0], (*to)[1], (*to)[2]};
+        if (std::hypot(point.x - camera.at.x, point.y - camera.at.y, point.z - camera.at.z) < k_sameSpot)
+            throw std::invalid_argument("to is where the camera stands: it is to be another point.");
+        camera = aimed(camera, point);
+    } else if (from && subject && !yaw && !pitch) {
         const auto drawn = drawnObjects(view.scene, view.shot);
         const auto shown = std::ranges::find_if(drawn, [&](std::size_t i) { return things[i].name == *subject; });
         if (shown == drawn.end())
             throw std::invalid_argument("The camera cannot be turned to the subject: it is hidden, or the camera stands in it.");
         camera = aimed(camera, middle(things[*shown].box));
     }
-    camera.yaw           = yaw.value_or(camera.yaw);
-    camera.pitch         = pitch.value_or(camera.pitch);
     camera.roll          = given.number("roll", -k_mostAngle, k_mostAngle).value_or(camera.roll);
-    camera.width         = given.number("angle", 1, k_mostAngle).value_or(camera.width);
+    camera.width         = angle.value_or(camera.width);
     camera.lens          = choice<Lens>(given, "lens", {{"straight", Lens::Straight}, {"panorama", Lens::Panorama}, {"fisheye", Lens::Fisheye}}, camera.lens);
     camera.keepVerticals = given.yes("upright");
     return view;
@@ -271,22 +366,31 @@ json tellScene(const json& arguments)
     return json::array({text(out)});
 }
 
-json look(const json& arguments)
+/// A view drawn: its picture, and what is in it.
+struct Seeing {
+    View                         view;
+    std::vector<std::size_t>     drawn; //!< Places in Scene::objects().
+    std::map<std::string, Share> shares;
+    std::string                  rgb;
+};
+
+/// \param coloured Names of the things that are filled, each with the paint of its place.
+Seeing see(View view, std::optional<float> grid, const std::vector<std::string>& coloured)
 {
-    Arguments   given(arguments);
-    const View  view = viewOf(given);
-    const auto  grid = given.number("grid", k_leastSquare, k_mostSquare);
-    given.nothingElse();
     DrawOptions how{.width = view.width, .height = view.height, .grid = grid.has_value()};
     how.gridEvery = grid.value_or(how.gridEvery);
 
+    Seeing out{std::move(view), {}, {}, {}};
+    out.drawn = drawnObjects(out.view.scene, out.view.shot);
+    std::vector<std::string> names = coloured; // first, so that their places are those of their paints
+    for (const std::size_t i : out.drawn)
+        if (const std::string& name = out.view.scene.objects()[i].name; std::ranges::find(coloured, name) == coloured.end())
+            names.push_back(name);
+    std::vector<Colour> fills;
+    for (std::size_t i = 0; i < coloured.size(); ++i)
+        fills.push_back(k_paints[i].colour);
+
     // The picture tells the first things apart itself; for those past what it can, it is drawn again, roughly.
-    const auto                   drawn = drawnObjects(view.scene, view.shot);
-    std::vector<std::string>     names;
-    std::map<std::string, Share> shares;
-    for (const std::size_t i : drawn)
-        names.push_back(view.scene.objects()[i].name);
-    std::string png;
     for (std::size_t at = 0; at == 0 || at < names.size(); at += k_mostSubjects) {
         const auto some = std::span(names).subspan(at, std::min(k_mostSubjects, names.size() - at));
         how.subjects    = {some.begin(), some.end()};
@@ -294,21 +398,122 @@ json look(const json& arguments)
             how.fineness = 1;
             how.shade = how.grid = false;
         }
-        const Drawing drawing = draw(view.scene, view.shot, how).value();
+        const Drawing drawing = draw(out.view.scene, out.view.shot, how).value();
         if (at == 0)
-            png = pngOf(drawing.width, drawing.height, coloured(drawing));
+            out.rgb = viewer::coloured(drawing, fills);
         if (!some.empty())
-            count(drawing, some, shares);
+            count(drawing, some, out.shares);
     }
-    return json::array({{{"type", "image"}, {"data", base64Of(png)}, {"mimeType", "image/png"}}, text(cameraIn(view.shot.camera) + seenIn(view, drawn, shares))});
+    return out;
+}
+
+/// What is seen in the views of a sheet: for each in short, and what is in none of them.
+std::string seenOn(const std::vector<Seeing>& sheet, int columns)
+{
+    const auto& things = sheet.front().view.scene.objects();
+    std::string out;
+    for (std::size_t n = 0; n < sheet.size(); ++n) {
+        const auto& [view, drawn, shares, rgb] = sheet[n];
+        out += std::format("View {}, row {} column {}. ", n + 1, n / static_cast<std::size_t>(columns) + 1, n % static_cast<std::size_t>(columns) + 1) + cameraIn(view.shot.camera);
+        std::vector<std::size_t> in;
+        std::ranges::copy_if(drawn, std::back_inserter(in), [&](std::size_t i) { return shares.contains(things[i].name); });
+        std::ranges::stable_sort(in, std::ranges::greater{}, [&](std::size_t i) { return shares.at(things[i].name).pixels; });
+        std::vector<std::string> names;
+        for (const std::size_t i : in)
+            names.push_back(quoted(things[i]));
+        out += names.empty() ? "  Nothing is seen.\n" : "  Seen, the largest first: " + listed(names) + ".\n";
+    }
+    std::vector<std::string> unseen, left;
+    for (std::size_t i = 0; i < things.size(); ++i) {
+        const auto isDrawn = [&](const Seeing& s) { return std::ranges::find(s.drawn, i) != s.drawn.end(); };
+        if (std::ranges::none_of(sheet, isDrawn))
+            left.push_back(quoted(things[i]));
+        else if (std::ranges::none_of(sheet, [&](const Seeing& s) { return isDrawn(s) && s.shares.contains(things[i].name); }))
+            unseen.push_back(quoted(things[i]));
+    }
+    if (!unseen.empty())
+        out += "Seen in none of them: " + listed(unseen) + ".\n";
+    if (!left.empty())
+        out += "Left out of them all, being hidden, a version not shown, or round the camera: " + listed(left) + ".\n";
+    return out;
+}
+
+json look(const json& arguments)
+{
+    Arguments   given(arguments);
+    const Scene scene    = sceneOf(given);
+    const auto  coloured = given.list("colour");
+    if (coloured.size() > k_paints.size())
+        throw std::invalid_argument(std::format("colour takes up to {} names: more colours could not be told apart.", k_paints.size()));
+    std::vector<std::string> absent;
+    for (std::size_t i = 0; i < coloured.size(); ++i) {
+        if (!named(scene, coloured[i]))
+            absent.push_back(json(coloured[i]).dump());
+        if (std::find(coloured.begin(), coloured.begin() + static_cast<std::ptrdiff_t>(i), coloured[i]) != coloured.begin() + static_cast<std::ptrdiff_t>(i))
+            throw std::invalid_argument("colour names " + json(coloured[i]).dump() + " twice.");
+    }
+    if (!absent.empty())
+        refuseAbsent(absent);
+
+    // Each view of a sheet is what the call says, with what the view says in its place.
+    std::vector<json> views;
+    int               columns = 1;
+    if (const auto told = given.objects("views", k_mostViews); !told.empty()) {
+        while (columns * columns < static_cast<int>(told.size()))
+            ++columns;
+        for (const json& one : told) {
+            for (const char* whole : {"file", "size", "colour", "views"})
+                if (one.contains(whole))
+                    throw std::invalid_argument(std::string(whole) + " is the same for all views: give it beside views, not in one.");
+            json view = arguments;
+            view.erase("views");
+            // Where from and which way are each said in one of two ways: the view's own puts the other away.
+            const std::array<std::pair<const char*, const char*>, 6> instead{{{"from", "start"}, {"start", "from"}, {"to", "yaw"}, {"to", "pitch"}, {"yaw", "to"}, {"pitch", "to"}}};
+            for (const auto& [said, other] : instead)
+                if (one.contains(said))
+                    view.erase(other);
+            view.update(one);
+            views.push_back(std::move(view));
+        }
+    } else
+        views.push_back(arguments);
+    const int  rows  = (static_cast<int>(views.size()) + columns - 1) / columns;
+    const Size whole = sizeOf(given, columns == 1 ? Size{k_width, k_height} : Size{k_sheetWidth, k_sheetHeight});
+    const Size size{(whole.width - (columns - 1) * k_between) / columns, (whole.height - (rows - 1) * k_between) / rows};
+
+    std::vector<Seeing>      sheet;
+    std::vector<std::string> pictures;
+    for (const json& view : views) {
+        Arguments of(view);
+        for (const char* read : {"file", "size", "colour", "views"})
+            static_cast<void>(of.has(read));
+        View       one  = viewOf(of, scene, size);
+        const auto grid = of.number("grid", k_leastSquare, k_mostSquare);
+        of.nothingElse();
+        sheet.push_back(see(std::move(one), grid, coloured));
+        pictures.push_back(std::move(sheet.back().rgb));
+    }
+    int         width = size.width, height = size.height;
+    const std::string rgb = sheetOf(pictures, columns, width, height);
+
+    std::string words;
+    if (given.has("views"))
+        words = std::format("Each view is {} by {} pixels.\n", size.width, size.height) + seenOn(sheet, columns);
+    else
+        words = cameraIn(sheet.front().view.shot.camera) + seenIn(sheet.front().view, sheet.front().drawn, sheet.front().shares);
+    for (std::size_t i = 0; i < coloured.size(); ++i)
+        words += (i ? ", " : "Coloured: ") + json(coloured[i]).dump() + ' ' + k_paints[i].name + (i + 1 == coloured.size() ? ".\n" : "");
+    return json::array({{{"type", "image"}, {"data", base64Of(pngOf(width, height, rgb))}, {"mimeType", "image/png"}}, text(words)});
 }
 
 json tellAt(const json& arguments)
 {
-    Arguments  given(arguments);
-    const View view   = viewOf(given);
-    const auto points = given.rows("points", k_mostPoints, 2, 0, 1);
-    static_cast<void>(given.number("grid", k_leastSquare, k_mostSquare)); // of the picture asked about; it changes nothing here
+    Arguments   given(arguments);
+    const Scene scene = sceneOf(given);
+    const View  view  = viewOf(given, scene, sizeOf(given, {k_width, k_height}));
+    const auto  points = given.rows("points", k_mostPoints, 2, 0, 1);
+    for (const char* ofThePicture : {"grid", "colour"}) // they change nothing here
+        static_cast<void>(given.has(ofThePicture));
     given.nothingElse();
     std::string out;
     for (const auto& p : points) {
@@ -328,9 +533,9 @@ json viewSchema(const json& more, const json& required)
     json       properties{
         {"file", one("string", "The whole path of a GLB file.")},
         {"start", {{"type", "string"}, {"enum", {"whole", "eye", "low", "above", "close"}},
-                         {"description", "Where the camera is put: whole, outside the scene with the wall in front hidden; the others near the subject: eye, as somebody standing by; low, from near the floor; "
-                                         "above, over a head; close, its face. Not given: eye with a subject, else whole."}}},
-        {"subject", one("string", "The thing start is about, or, with from, the thing looked at. Its name without a version. Not given: a person if there is one, else the middle.")},
+                         {"description", "Where the camera is put: whole, outside the scene with the wall in front hidden, a doll's house; the others near the subject: eye, as somebody standing by; low, from near the floor; "
+                                         "above, over a head; close, its face. With yaw or pitch, the same from the side from which it looks that way, walls and ceiling in the way hidden: whole with yaw 45 and pitch -30 is over a corner. Not given: eye with a subject, else whole."}}},
+        {"subject", one("string", "The thing start is about, or, with from, the thing looked at. Told as \"door@open\", that version is shown. Not given: a person if there is one, else the middle.")},
         {"from", numbers(3, "In place of start: where the camera stands, x y z in metres. Eyes are at z 1.6.")},
         {"to", numbers(3, "The point the camera looks at, x y z. In place of yaw and pitch.")},
         {"yaw", one("number", "0 looks along y, 90 along x.")},
@@ -341,8 +546,9 @@ json viewSchema(const json& more, const json& required)
         {"upright", one("boolean", "Walls stay upright though the camera looks up or down.")},
         {"show", names("Versions to show, as \"door@open\". Of a thing with versions, one is shown: the first, unless said here.")},
         {"hide", names("Things to leave out, whichever their version: a wall in the way.")},
-        {"size", numbers(2, "Width and height of the picture in pixels, 64 to 2000; [1200, 900] as a rule.")},
-        {"grid", one("number", "Draws a grid on flat surfaces, so many metres to a square: 0.5 to judge sizes in a room.")}};
+        {"size", numbers(2, "Width and height of the picture, or of the whole sheet, in pixels, 64 to 2000; [1200, 900] as a rule, [1600, 1200] of a sheet.")},
+        {"grid", one("number", "Draws a grid on flat surfaces, so many metres to a square: 0.5 to judge sizes in a room.")},
+        {"colour", names("Up to 12 things to fill with a colour each, by name without a version; the answer tells which has which. For telling small or crowded things apart.")}};
     properties.update(more);
     return {{"type", "object"}, {"properties", properties}, {"required", required}, {"additionalProperties", false}};
 }
@@ -353,16 +559,22 @@ std::vector<Tool> sceneTools()
 {
     const json points{{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 2}, {"maxItems", 2}}}, {"minItems", 1}, {"maxItems", k_mostPoints},
                       {"description", "Places in the picture, each [across, down], from [0, 0] at the upper left to [1, 1]."}};
+    json ofAView = json::object(); // what each is, is told once, beside views
+    for (const char* name : {"start", "subject", "from", "to", "yaw", "pitch", "roll", "angle", "lens", "upright", "show", "hide", "grid"})
+        ofAView[name] = json::object();
+    const json views{{"type", "array"}, {"items", {{"type", "object"}, {"properties", ofAView}, {"additionalProperties", false}}}, {"minItems", 1}, {"maxItems", k_mostViews},
+                     {"description", "Several pictures on one sheet, row by row. What a view does not say is as said "
+                                     "beside views: [{\"yaw\": 45, \"pitch\": -30}, {\"yaw\": 225, \"pitch\": -30}, {\"from\": [1, 1, 1.6], \"subject\": \"table\"}]."}};
     return {
         {"scene", "What is in a scene",
          "Tells what is in a GLB file: each thing at the top of the scene with its size and where it stands. Things named door@shut and door@open are versions of one door, of which a picture shows one.",
          {{"type", "object"}, {"properties", {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}}}}, {"required", json::array({"file"})}, {"additionalProperties", false}}, tellScene},
         {"look", "Look at a scene",
          "Draws a scene as lines and shadow, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
-         "from, yaw and pitch again with other numbers.",
-         viewSchema(json::object(), json::array({"file"})), look},
+         "from, yaw and pitch again with other numbers. To review a scene, ask for several views on one sheet: one side hides what another shows.",
+         viewSchema({{"views", views}}, json::array({"file"})), look},
         {"at", "What is at a place in the picture",
-         "Tells what thing is at places of a picture, where in the scene that is, and how far. Give the arguments look was given, and the points.",
+         "Tells what thing is at places of a picture, where in the scene that is, and how far. Give the arguments look was given, and the points; of a sheet, those of the one view with its size.",
          viewSchema({{"points", points}}, json::array({"file", "points"})), tellAt},
     };
 }

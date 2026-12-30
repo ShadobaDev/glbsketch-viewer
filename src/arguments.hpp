@@ -42,6 +42,9 @@ public:
     /// Lists of so many numbers in a list, at least one and at most \p most of them.
     [[nodiscard]] std::vector<std::vector<float>> rows(const std::string& name, std::size_t most, std::size_t count, float low, float high);
 
+    /// Objects in a list, at least one and at most \p most of them; empty when not given.
+    [[nodiscard]] std::vector<nlohmann::json> objects(const std::string& name, std::size_t most);
+
     /// Throws when something was given that nobody asked for: a name spelt wrong is not passed over.
     void nothingElse() const;
 

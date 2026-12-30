@@ -27,18 +27,25 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 | Tool | Given | Answers |
 |---|---|---|
 | `scene` | `file` | each thing's name, size and place, up to 500 of them |
-| `look` | `file`; from where, which versions, what to hide, the size, a grid | a PNG; where the camera stood; what is seen, how much of the picture it takes and where; what is not seen; what was left out |
+| `look` | `file`; from where, which versions, what to hide, the size, a grid, things to colour; or several `views` | a PNG; where the camera stood; what is seen, how much of the picture it takes and where; what is not seen; what was left out |
 | `at` | the same, and up to 50 `points` of the picture | what thing is at each, where in the scene, how far |
 
 - **The file is read at each call** and nothing of it is kept, so the answer is always of the file as it is.
 - **From where:** `start`, one of glbsketch's starting shots, or `from`, a place. Not told, it is the whole scene, or eye level when a `subject` is told. The way it looks
   is the shot's, or `to`, or `yaw` and `pitch`; with `from` and a `subject`, the middle of that thing.
+- **A `subject` told with its version,** `door@open`, is shown in that version.
+- **A `start` with `yaw` or `pitch`** is the same shot from the side from which it looks that way: the camera goes round. `whole` then has all of the scene in the picture.
+  Walls and a ceiling in the way are hidden, and told as left out: things that are thin, take more than half of the scene's length and height, and stand between the
+  camera and the scene's middle.
+- **`views`** puts up to six pictures on one sheet, row by row. What a view does not say is as said beside `views`; its own `from` stands in place of a `start` said there, its `to` of
+  a `yaw` and `pitch`, and the other way round. For each view it is told what is seen, the largest first; for all of them together, what none shows.
+- **`colour`** fills up to twelve things, whichever their version, with a colour each, told by its name. In a shadow the colour is darker.
 - **The answer to `look` tells the camera in numbers** that can be given back, changed a little.
 - **The same call on the same file gives the same picture:** glbsketch's, in the colours of its command-line tool.
 - **How much of the picture** a thing takes is counted from its pixels. Past the first 255 things it is counted from a rougher drawing.
 - **What is wrong with a call is told in a sentence** the assistant can act on, as an answer with `isError`: a name that is not in the scene, an argument that does
   not exist, two that contradict each other. None is passed over.
-- **Bounds:** a picture has 64 to 2000 pixels a side; a file is within glbsketch's `Limits`.
+- **Bounds:** a picture, or a whole sheet, has 64 to 2000 pixels a side; a file is within glbsketch's `Limits`.
 - **Materials, textures, colours and transparency are not drawn,** and the assistant is told so.
 
 ## The protocol
