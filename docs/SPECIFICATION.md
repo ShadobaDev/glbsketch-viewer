@@ -27,9 +27,11 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 | Tool | Given | Answers |
 |---|---|---|
 | `scene` | `file` | each thing's name, size and place, up to 500 of them |
+| `check` | `file`; which versions, how deep is too deep | which things go through each other, how deep and where; which hang in the air, how far from the nearest; which versions were not checked |
 | `look` | `file`; from where, which versions, what to hide, the size, a grid, things to colour; or several `views` | a PNG; where the camera stood; what is seen, how much of the picture it takes and where; what is not seen; what was left out |
 | `at` | the same, and up to 50 `points` of the picture | what thing is at each, where in the scene, how far |
 
+- **`check` tells what is so,** by glbsketch's *A check*, and leaves it to the assistant what is a mistake. It checks what is seen together: of each thing one version.
 - **The file is read at each call** and nothing of it is kept, so the answer is always of the file as it is.
 - **From where:** `start`, one of glbsketch's starting shots, or `from`, a place. Not told, it is the whole scene, or eye level when a `subject` is told. The way it looks
   is the shot's, or `to`, or `yaw` and `pitch`; with `from` and a `subject`, the middle of that thing.

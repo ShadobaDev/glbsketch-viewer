@@ -19,7 +19,7 @@
 
 namespace viewer {
 
-/// `scene` tells what is in a file, `look` draws it, `at` tells what is at points of a picture.
+/// `scene` tells what is in a file, `check` tells what goes through what in it, `look` draws it, `at` tells what is at points of a picture.
 [[nodiscard]] std::vector<Tool> sceneTools();
 
 } // namespace viewer

@@ -12,11 +12,12 @@ It is for judging shape, proportion and placement. Materials, textures and trans
 
 ## Status
 
-Not released yet. It has three tools; what comes before the first release is in [TODO](docs/TODO.md).
+Not released yet. It has four tools; what comes before the first release is in [TODO](docs/TODO.md).
 
 | Tool | Tells |
 |---|---|
 | `scene` | what is in a file: each thing's name, size and place |
+| `check` | what goes through what, and what hangs in the air |
 | `look` | what it looks like, from one side or from several on one sheet, and what is seen in the picture |
 | `at` | what is at points of that picture, and how far |
 

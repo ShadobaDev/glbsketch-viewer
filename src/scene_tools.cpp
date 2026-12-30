@@ -15,6 +15,7 @@
 #include "arguments.hpp"
 #include "picture.hpp"
 
+#include <glbsketch/check.hpp>
 #include <glbsketch/drawing.hpp>
 #include <glbsketch/scene.hpp>
 #include <glbsketch/shot.hpp>
@@ -55,6 +56,8 @@ constexpr std::size_t k_mostPoints = 50;                        //!< Asked of on
 constexpr std::size_t k_mostSubjects = 255;                     //!< glbsketch tells so many things apart at once.
 
 constexpr int         k_mostViews  = 6;                         //!< On one sheet: more would be too small to tell anything from.
+constexpr float       k_leastDeep = 0.0001f, k_mostDeep = 10;     //!< Of check, in metres.
+constexpr double      k_millimetres = 1000;                     //!< In a metre.
 constexpr int         k_sheetWidth = 1600, k_sheetHeight = 1200; //!< Of a sheet nobody told the size of.
 constexpr float       k_wall       = 0.5f;                      //!< A wall is thinner than this, in metres,
 constexpr float       k_wallsShare = 0.5f;                      //!< and takes more than this of the scene's length and height.
@@ -205,26 +208,35 @@ void standBack(View& view)
     camera.at = {centre.x - ahead.x * away, centre.y - ahead.y * away, centre.z - ahead.z * away};
 }
 
-View viewOf(Arguments& given, const Scene& scene, Size size)
+/// The thing called \p name, its version with it, or the end of the scene's things.
+auto withVersion(const Scene& scene, const std::string& name)
 {
-    View        view{scene, {}, size.width, size.height};
-    const auto& things = view.scene.objects();
+    return std::ranges::find_if(scene.objects(), [&](const Object& o) { return name == (o.version.empty() ? o.name : o.name + '@' + o.version); });
+}
 
-    const auto withVersion = [&](const std::string& name) {
-        return std::ranges::find_if(things, [&](const Object& o) { return name == (o.version.empty() ? o.name : o.name + '@' + o.version); });
-    };
+/// Puts the versions to show into \p shot. \return The names the scene does not have.
+std::vector<std::string> show(Arguments& given, const Scene& scene, Shot& shot)
+{
     std::vector<std::string> absent;
     for (const std::string& name : given.list("show")) {
-        const auto it = withVersion(name);
-        if (it == things.end())
+        const auto it = withVersion(scene, name);
+        if (it == scene.objects().end())
             absent.push_back(json(name).dump());
         else
-            view.shot.versions.push_back({it->name, it->version});
+            shot.versions.push_back({it->name, it->version});
     }
+    return absent;
+}
+
+View viewOf(Arguments& given, const Scene& scene, Size size)
+{
+    View                     view{scene, {}, size.width, size.height};
+    const auto&              things = view.scene.objects();
+    std::vector<std::string> absent = show(given, scene, view.shot);
     view.shot.hidden = given.list("hide");
     auto subject     = given.words("subject");
     if (subject && !named(scene, *subject))
-        if (const auto it = withVersion(*subject); it != things.end()) { // told with its version: that one is shown
+        if (const auto it = withVersion(scene, *subject); it != things.end()) { // told with its version: that one is shown
             view.shot.versions.push_back({it->name, it->version});
             subject = it->name;
         }
@@ -506,6 +518,57 @@ json look(const json& arguments)
     return json::array({{{"type", "image"}, {"data", base64Of(pngOf(width, height, rgb))}, {"mimeType", "image/png"}}, text(words)});
 }
 
+/// To a tenth of a millimetre.
+std::string millimetres(double metres)
+{
+    return std::format("{} mm", std::round(metres * k_millimetres * 10) / 10);
+}
+
+/// \p lines under \p title; past the most, how many more there are.
+std::string told(const std::string& title, const std::vector<std::string>& lines)
+{
+    std::string out = title + '\n';
+    for (std::size_t i = 0; i < lines.size() && i < k_mostThings; ++i)
+        out += "  " + lines[i] + '\n';
+    return lines.size() > k_mostThings ? out + std::format("  and {} more\n", lines.size() - k_mostThings) : out;
+}
+
+json tellCheck(const json& arguments)
+{
+    Arguments                      given(arguments);
+    const Scene                    scene = sceneOf(given);
+    Shot                           shot;
+    const std::vector<std::string> absent = show(given, scene, shot);
+    const CheckOptions             how{.deeper = given.number("deeper", k_leastDeep, k_mostDeep).value_or(CheckOptions{}.deeper)};
+    given.nothingElse();
+    if (!absent.empty())
+        refuseAbsent(absent);
+    shot.camera.at.z = scene.box().high.z + 1; // over it all, and so in nothing that would be left out for it
+
+    const auto&              things = scene.objects();
+    const auto               there  = drawnObjects(scene, shot);
+    const Checked            found  = check(scene, there, how).value();
+    std::vector<std::string> through, hanging, unsure, others;
+    for (const auto& [first, second, depth, at] : found.through)
+        through.push_back(std::format("{} and {}, {} deep at {}", quoted(things[first]), quoted(things[second]), millimetres(depth), place(at)));
+    for (const auto& [object, nearest, distance] : found.hanging)
+        hanging.push_back(quoted(things[object]) + (nearest ? std::format(", {} from {}", millimetres(distance), quoted(things[*nearest])) : ""));
+    for (const auto& [first, second] : found.unsure)
+        unsure.push_back(std::format("{} and {}", quoted(things[first]), quoted(things[second])));
+    for (std::size_t i = 0; i < things.size(); ++i)
+        if (std::ranges::find(there, i) == there.end())
+            others.push_back(quoted(things[i]));
+
+    std::string out = std::format("{} things checked.\n", there.size());
+    out += through.empty() ? std::format("None goes through another deeper than {}.\n", millimetres(how.deeper)) : told("Go through each other, at least so deep:", through);
+    out += hanging.empty() ? "None hangs in the air.\n" : told("Hang in the air, joined to nothing that stands, with the nearest thing:", hanging);
+    if (!unsure.empty())
+        out += told("Meet, but how deep cannot be told, as both have holes in their surface:", unsure);
+    if (!others.empty())
+        out += "Not checked, another version being there; give them in show: " + listed(others) + ".\n";
+    return json::array({text(out)});
+}
+
 json tellAt(const json& arguments)
 {
     Arguments   given(arguments);
@@ -569,6 +632,17 @@ std::vector<Tool> sceneTools()
         {"scene", "What is in a scene",
          "Tells what is in a GLB file: each thing at the top of the scene with its size and where it stands. Things named door@shut and door@open are versions of one door, of which a picture shows one.",
          {{"type", "object"}, {"properties", {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}}}}, {"required", json::array({"file"})}, {"additionalProperties", false}}, tellScene},
+        {"check", "Check a scene for mistakes",
+         "Tells which things go through each other, how deep and where, and which hang in the air. It is counted from the shapes, so it finds what is easily missed in a picture. It tells what is so, and you judge: "
+         "a lamp may hang, a person sinks into a seat, a window sits in its wall. Look at each place it tells before calling it a mistake: look with to at that point.",
+         {{"type", "object"},
+          {"properties",
+           {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}},
+            {"show", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Versions to check, as \"door@open\". Of a thing with versions the first is checked, unless said here."}}},
+            {"deeper", {{"type", "number"}, {"description", "Metres; what is less deep only touches. 0.01 as a rule."}}}}},
+          {"required", json::array({"file"})},
+          {"additionalProperties", false}},
+         tellCheck},
         {"look", "Look at a scene",
          "Draws a scene as lines and shadow, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
          "from, yaw and pitch again with other numbers. To review a scene, ask for several views on one sheet: one side hides what another shows.",

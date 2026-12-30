@@ -8,4 +8,5 @@ Changes between releases, for users of glbsketch-viewer. Versioning follows the 
 ### Added
 
 - **An MCP server for reviewing a 3D scene:** `scene` tells what is in a GLB file, `look` draws it and tells what is seen, `at` tells what is at points of the picture.
+- **`check` finds what goes through what, and what hangs in the air,** counted from the shapes.
 - **Several views on one sheet and things filled with colours,** so that one look is enough to compare sides and to tell small things apart.
