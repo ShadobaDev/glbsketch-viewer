@@ -1,0 +1,71 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON", "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "base",
+      "generator": "Ninja",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "msvc",
+      "displayName": "Windows · MSVC (VS 2022)",
+      "inherits": "windows",
+      "generator": "Visual Studio 17 2022",
+      "architecture": { "value": "x64", "strategy": "set" }
+    },
+    {
+      "name": "mingw",
+      "displayName": "Windows · MinGW GCC (MSYS2, on PATH)",
+      "inherits": "windows",
+      "generator": "Ninja",
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "Linux · GCC",
+      "inherits": "linux",
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+    },
+    {
+      "name": "linux-asan",
+      "displayName": "Linux · GCC + AddressSanitizer/UBSan",
+      "inherits": "linux-gcc",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    }
+  ],
+
+  "buildPresets": [
+    { "name": "msvc",       "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
+    { "name": "mingw",      "configurePreset": "mingw" },
+    { "name": "linux-gcc",  "configurePreset": "linux-gcc" },
+    { "name": "linux-asan", "configurePreset": "linux-asan" }
+  ],
+
+  "testPresets": [
+    { "name": "base", "hidden": true, "output": { "outputOnFailure": true } },
+    { "name": "msvc",       "inherits": "base", "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
+    { "name": "mingw",      "inherits": "base", "configurePreset": "mingw" },
+    { "name": "linux-gcc",  "inherits": "base", "configurePreset": "linux-gcc" },
+    { "name": "linux-asan", "inherits": "base", "configurePreset": "linux-asan" }
+  ]
+}

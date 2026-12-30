@@ -1,0 +1,17 @@
+# build artifacts
+build
+install
+dist
+_CPack_Packages
+
+# tools and editors
+*.pyc
+__pycache__
+.pytest_cache
+.venv
+.vscode
+.claude
+graphify-out
+
+# working files: plans, reports, probes (never versioned)
+temp

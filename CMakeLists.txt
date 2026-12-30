@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(glbsketch-viewer
+    VERSION 0.1.0
+    DESCRIPTION "Shows an AI assistant what a 3D scene (GLB) looks like, over MCP"
+    LANGUAGES C CXX)
+
+option(GLBSKETCH_VIEWER_TESTS "Build the tests" ON)
+option(GLBSKETCH_VIEWER_WERROR "Warnings are errors" ON)
+
+# One file to be copied anywhere: a client starts it without the compiler's folder on PATH.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+elseif(MINGW)
+    add_link_options(-static)
+endif()
+
+# To try a change of glbsketch that is not released: -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=<its folder>
+include(FetchContent)
+FetchContent_Declare(glbsketch
+    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.1.2.zip
+    URL_HASH SHA256=0f5a981b3a8f22a8378468be4427ab1d6625b3e3cfd9c87ba7319b7cfa65f571
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SYSTEM)
+FetchContent_Declare(nlohmann_json
+    URL      https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SYSTEM)
+FetchContent_MakeAvailable(glbsketch nlohmann_json)
+
+# For our own code; what is downloaded is compiled as it comes.
+add_library(viewer_warnings INTERFACE)
+if(MSVC)
+    target_compile_options(viewer_warnings INTERFACE /W4 /utf-8 /permissive- $<$<BOOL:${GLBSKETCH_VIEWER_WERROR}>:/WX>)
+else()
+    target_compile_options(viewer_warnings INTERFACE
+        -Wall -Wextra -Wpedantic -Wshadow -Wconversion $<$<BOOL:${GLBSKETCH_VIEWER_WERROR}>:-Werror>)
+endif()
+
+# All of the program but main(), so that the tests can reach it.
+add_library(viewer STATIC src/mcp_server.cpp src/mcp_server.hpp)
+target_include_directories(viewer PUBLIC src)
+target_compile_features(viewer PUBLIC cxx_std_20)
+target_link_libraries(viewer PUBLIC glbsketch::glbsketch nlohmann_json::nlohmann_json PRIVATE viewer_warnings)
+set_target_properties(viewer PROPERTIES CXX_EXTENSIONS OFF)
+
+add_executable(glbsketch-viewer src/main.cpp)
+target_compile_definitions(glbsketch-viewer PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
+target_link_libraries(glbsketch-viewer PRIVATE viewer viewer_warnings)
+
+if(GLBSKETCH_VIEWER_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
