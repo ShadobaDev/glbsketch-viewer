@@ -43,9 +43,11 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
   a `yaw` and `pitch`, and the other way round. For each view it is told what is seen, the largest first; for all of them together, what none shows.
 - **`hide` and `colour`** take a thing's name, for whichever version is shown, or a name with its version, `door@open`, for that version only: where another is shown, it is
   neither hidden nor filled.
-- **`colour`** fills up to twelve things with a colour each, told by its name. In a shadow the colour is darker.
+- **`colour`** fills up to twelve things with a colour each, told by its name. Where a picture is grey the colour is darker.
 - **The answer to `look` tells the camera in numbers** that can be given back, changed a little.
-- **The same call on the same file gives the same picture:** glbsketch's, in the colours of its command-line tool.
+- **Grey tells what is close together,** a corner, the floor under a table: it is glbsketch's *occlusion* at full strength. No light is drawn, so no shadow either: a scene need not say which of its things
+  shine, and one with no lamp is not dark.
+- **The same call on the same file gives the same picture.**
 - **How much of the picture** a thing takes is counted from its pixels. Past the first 255 things it is counted from a rougher drawing.
 - **What is wrong with a call is told in a sentence** the assistant can act on, as an answer with `isError`: a name that is not in the scene, an argument that does
   not exist, two that contradict each other. None is passed over.
@@ -75,7 +77,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 
 | | Version | Licence | For |
 |---|---|---|---|
-| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.1.3 | MIT | reading and drawing scenes |
+| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.2.0 | MIT | reading and drawing scenes |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |

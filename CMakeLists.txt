@@ -18,8 +18,8 @@ endif()
 # To try a change of glbsketch that is not released: -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=<its folder>
 include(FetchContent)
 FetchContent_Declare(glbsketch
-    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.1.3.zip
-    URL_HASH SHA256=2ae84b76e40ff4e275a750884a68ebdb2ba67169b3557cea9532d92ffc107b6c
+    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.2.0.zip
+    URL_HASH SHA256=d2c873318cd6511be211df246f9017148dee5e2a03096e535b37d0a1d955c5ef
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM)
 FetchContent_Declare(nlohmann_json

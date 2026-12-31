@@ -35,7 +35,7 @@ constexpr const char* k_instructions =
     "Shows what a 3D scene in a GLB file looks like, to review what has been modelled: shape, proportion, placement. Start with scene for the names and "
     "sizes, then look. The file is read anew at each call, so export it again and look again. For mistakes, use check, and look at the places it tells: some of what it tells is meant to be so. Wrong sizes and wrong places it does not "
     "find. Compare the size scene tells of each thing with what such a thing measures in life: a door is about 2 m high, a seat 0.45 m. Places you see in look. Metres and degrees; z is up, x and y lie along the floor, "
-    "as in Blender (a GLB's own x, y, z is x, -z, y here). Pictures are lines and shadow only: materials, colours, textures and transparency are never drawn, so say "
+    "as in Blender (a GLB's own x, y, z is x, -z, y here). Pictures are lines, and grey where something is close by: a corner, the floor under a table. There is no light and no shadow. Materials, colours, textures and transparency are never drawn, so say "
     "nothing of them from a picture.";
 
 constexpr const char* k_perRequest = "2026-07-28"; //!< The version told on every request.

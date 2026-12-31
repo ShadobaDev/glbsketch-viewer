@@ -412,7 +412,8 @@ struct Seeing {
 /// \param coloured Names of the things that are filled, each with the paint of its place.
 Seeing see(View view, std::optional<float> grid, const std::vector<std::string>& coloured)
 {
-    DrawOptions how{.width = view.width, .height = view.height, .grid = grid.has_value()};
+    DrawOptions how{.width = view.width, .height = view.height, .shade = false, .grid = grid.has_value()};
+    how.occlusion = true; // and no shade: a room is dark all over unless told which of its things shine
     how.gridEvery = grid.value_or(how.gridEvery);
 
     Seeing out{std::move(view), {}, {}, {}};
@@ -435,7 +436,7 @@ Seeing see(View view, std::optional<float> grid, const std::vector<std::string>&
         how.subjects    = {some.begin(), some.end()};
         if (at > 0) {
             how.fineness = 1;
-            how.shade = how.grid = false;
+            how.occlusion = how.grid = false;
         }
         const Drawing drawing = draw(out.view.scene, out.view.shot, how).value();
         if (at == 0)
@@ -684,7 +685,7 @@ std::vector<Tool> sceneTools()
           {"additionalProperties", false}},
          tellCheck},
         {"look", "Look at a scene",
-         "Draws a scene as lines and shadow, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
+         "Draws a scene as lines, with grey where things are close together, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
          "from, yaw and pitch again with other numbers. To review a scene, ask for several views on one sheet: one side hides what another shows.",
          viewSchema({{"views", views}}, json::array({"file"})), look},
         {"at", "What is at a place in the picture",

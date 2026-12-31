@@ -5,7 +5,7 @@
 > Shows an AI assistant what a 3D scene looks like, so that it can review what it has modelled.
 
 An assistant that makes a scene in Blender, Sculta or a script of its own exports a GLB file and asks this program what it looks like: from eye
-level, from above, from where a camera stands. The answer is a sketch, lines and a pale shadow, drawn by
+level, from above, from where a camera stands. The answer is a sketch, lines, and grey where things are close together, drawn by
 [glbsketch](https://github.com/ShadobaDev/glbsketch) without a graphics card or a window. The assistant talks to it over MCP, the Model Context Protocol.
 
 It is for judging shape, proportion and placement. Materials, textures and transparency are not drawn.

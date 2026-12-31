@@ -101,7 +101,7 @@ TEST_F(SceneTools, DrawsWhatTheLibraryDraws)
     shot.camera.at = {1.5f, -2, 1};
     shot.versions  = {{"door", "open"}};
     shot.hidden    = {"floor"};
-    const auto drawing = glbsketch::draw(glbsketch::Scene::read(bytes), shot, {.width = 160, .height = 90, .grid = true});
+    const auto drawing = glbsketch::draw(glbsketch::Scene::read(bytes), shot, {.width = 160, .height = 90, .shade = false, .grid = true, .occlusion = true});
     ASSERT_EQ(answer.size(), 2u);
     EXPECT_EQ(answer[0]["mimeType"], "image/png");
     EXPECT_EQ(answer[0]["data"], viewer::base64Of(viewer::pngOf(160, 90, viewer::coloured(*drawing))));

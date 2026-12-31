@@ -25,7 +25,7 @@ namespace viewer {
 
 std::string coloured(const glbsketch::Drawing& drawing, std::span<const Colour> fills)
 {
-    constexpr Colour k_paper{255, 255, 255}, k_shade{208, 209, 222}, k_grid{90, 165, 240}, k_ink{25, 27, 40};
+    constexpr Colour k_paper{255, 255, 255}, k_shut{208, 209, 222}, k_grid{90, 165, 240}, k_ink{25, 27, 40};
     constexpr float  k_most = 255, k_gridStrength = 0.45f, k_inkStrength = 0.82f;
     std::string      out(drawing.ink.size() * k_paper.size(), 0);
     for (std::size_t i = 0; i < drawing.ink.size(); ++i)
@@ -36,7 +36,7 @@ std::string coloured(const glbsketch::Drawing& drawing, std::span<const Colour> 
                 if (!part.empty())
                     v += (colour - v) * static_cast<float>(part[i]) / k_most * strength;
             };
-            over(drawing.shade, filled ? v * k_shade[c] / k_paper[c] : k_shade[c], 1); // a colour is still itself in the shadow
+            over(drawing.occlusion, filled ? v * k_shut[c] / k_paper[c] : k_shut[c], 1); // a colour is still itself under the grey
             over(drawing.grid, k_grid[c], k_gridStrength);
             over(drawing.ink, k_ink[c], k_inkStrength);
             out[i * k_paper.size() + c] = static_cast<char>(static_cast<std::uint8_t>(v));
