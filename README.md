@@ -12,7 +12,7 @@ It is for judging shape, proportion and placement. Materials, textures and trans
 
 ## Status
 
-Not released yet. It has four tools; what comes before the first release is in [TODO](docs/TODO.md).
+Young: it is before 1.0, and what a tool takes or answers may still change. It has four tools.
 
 | Tool | Tells |
 |---|---|
@@ -20,6 +20,11 @@ Not released yet. It has four tools; what comes before the first release is in [
 | `check` | what goes through what, and what hangs in the air |
 | `look` | what it looks like, from one side or from several on one sheet, and what is seen in the picture |
 | `at` | what is at points of that picture, and how far |
+
+## Getting it
+
+Each [release](https://github.com/ShadobaDev/glbsketch-viewer/releases/latest) has it ready to run on Windows and Linux, x64. Unpack it anywhere: it is one file and needs nothing
+installed. It is not signed, so Windows may warn of it when it is started by hand.
 
 ## Building it
 

@@ -17,10 +17,6 @@ work happens in.
 
 ---
 
-## Before the first release: 0.1.0
-
-- **CI** on every toolchain, and **programs ready to run** for Windows and Linux with each release.
-
 ## Later
 
 - A window that follows the file, to watch an assistant work.

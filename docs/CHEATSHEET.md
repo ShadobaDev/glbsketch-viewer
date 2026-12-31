@@ -6,7 +6,7 @@ One preset per toolchain; the same name works for all three commands.
 |---|---|---|
 | `msvc` | Windows | Visual Studio 2022 (Build Tools are enough) |
 | `mingw` | Windows | MSYS2 GCC + Ninja on PATH: `C:\msys64\ucrt64\bin` or `C:\msys64\mingw64\bin` |
-| `linux-gcc` | Linux / WSL | GCC + Ninja |
+| `linux-gcc` | Linux / WSL | GCC + Ninja; the program is static, for any distribution |
 | `linux-asan` | Linux / WSL | GCC + AddressSanitizer and UBSan |
 
 ```bash
@@ -17,6 +17,16 @@ ctest --preset mingw
 
 The first configuration downloads glbsketch, cgltf, JSON for Modern C++ and miniz, and GoogleTest unless the system has it. The program is
 `build/mingw/glbsketch-viewer`; with `msvc` it is in `build/msvc/RelWithDebInfo/`.
+
+## As it is released
+
+The program with its licences in a folder; a release has it from `msvc` and from `linux-gcc`:
+
+```bash
+cmake --install build/linux-gcc --component program --strip --prefix dist/glbsketch-viewer
+```
+
+With `msvc`, `--config RelWithDebInfo` too.
 
 ## With a glbsketch that is not released
 
