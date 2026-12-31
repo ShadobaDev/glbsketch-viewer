@@ -73,7 +73,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 
 | | Version | Licence | For |
 |---|---|---|---|
-| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.1.2 | MIT | reading and drawing scenes |
+| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.1.3 | MIT | reading and drawing scenes |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |
