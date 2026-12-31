@@ -5,7 +5,7 @@ it: [`CI`](../.github/workflows/ci.yml) packs them on every run, and the release
 
 Pushing the tag starts the [`Release`](../.github/workflows/release.yml) workflow:
 
-1. a check that the tag equals the `VERSION` in `CMakeLists.txt`, and that `docs/CHANGELOG.md` has a section for it, with its date;
+1. a check that the tag equals the `VERSION` in `CMakeLists.txt`, and that `docs/CHANGELOG.md` has a section for it;
 2. a check that the tagged commit is on `main` and that CI passed on it: it waits for that run to end, and fails if the run does;
 3. a GitHub Release with that section as its notes and two packages: `windows-x64.zip` (built with MSVC) and `linux-x64.tar.gz` (static, for any distribution).
 
@@ -14,7 +14,7 @@ GitHub keeps the packages of a CI run for 90 days: to release an older commit, r
 ## 0. Pre-flight
 
 - `VERSION` in `CMakeLists.txt` is the one you are releasing.
-- `docs/CHANGELOG.md` has `## [X.Y.Z] — YYYY-MM-DD` with what a user notices.
+- `docs/CHANGELOG.md` has `## [X.Y.Z] — date` with what a user notices.
 - glbsketch is pinned to a published version.
 - Everything is on `main`. CI may still be running there: the release waits for it.
 
