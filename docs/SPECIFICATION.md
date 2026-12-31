@@ -41,7 +41,9 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
   camera and the scene's middle.
 - **`views`** puts up to six pictures on one sheet, row by row. What a view does not say is as said beside `views`; its own `from` stands in place of a `start` said there, its `to` of
   a `yaw` and `pitch`, and the other way round. For each view it is told what is seen, the largest first; for all of them together, what none shows.
-- **`colour`** fills up to twelve things, whichever their version, with a colour each, told by its name. In a shadow the colour is darker.
+- **`hide` and `colour`** take a thing's name, for whichever version is shown, or a name with its version, `door@open`, for that version only: where another is shown, it is
+  neither hidden nor filled.
+- **`colour`** fills up to twelve things with a colour each, told by its name. In a shadow the colour is darker.
 - **The answer to `look` tells the camera in numbers** that can be given back, changed a little.
 - **The same call on the same file gives the same picture:** glbsketch's, in the colours of its command-line tool.
 - **How much of the picture** a thing takes is counted from its pixels. Past the first 255 things it is counted from a rougher drawing.
