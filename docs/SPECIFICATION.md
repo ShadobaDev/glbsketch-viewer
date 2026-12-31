@@ -8,7 +8,7 @@ A program an MCP client starts, for an AI assistant that reviews a scene it has 
 
 - It writes no file and opens no network.
 - It has the rights of whoever started it, and asks for no others.
-- It is one file: on Windows it needs no other but the system's.
+- It is one file: on Windows it needs no other but the system's, and on Linux none.
 
 ## The command line
 
@@ -81,3 +81,6 @@ Downloaded when the program is configured, at a fixed version checked by its has
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |
+
+On Linux the program also has the [GNU C Library](https://www.gnu.org/software/libc/) in it (LGPL-2.1 or later), that of the system it is built on. The texts of all these licences
+are released with it, in `licenses`.

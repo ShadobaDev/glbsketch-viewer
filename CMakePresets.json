@@ -38,9 +38,9 @@
     },
     {
       "name": "linux-gcc",
-      "displayName": "Linux · GCC",
+      "displayName": "Linux · GCC, one file that needs no library",
       "inherits": "linux",
-      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "CMAKE_EXE_LINKER_FLAGS": "-static" }
     },
     {
       "name": "linux-asan",

@@ -60,6 +60,18 @@ add_executable(glbsketch-viewer src/main.cpp)
 target_compile_definitions(glbsketch-viewer PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(glbsketch-viewer PRIVATE viewer viewer_warnings)
 
+# What is released: cmake --install BUILD --component program. The licences are of what is built into the program.
+install(TARGETS glbsketch-viewer RUNTIME DESTINATION . COMPONENT program)
+install(FILES LICENSE README.md DESTINATION . COMPONENT program)
+FetchContent_GetProperties(cgltf SOURCE_DIR cgltf_folder) # glbsketch downloads it
+install(FILES "${glbsketch_SOURCE_DIR}/LICENSE.MIT"     DESTINATION licenses RENAME glbsketch.txt     COMPONENT program)
+install(FILES "${cgltf_folder}/LICENSE"                 DESTINATION licenses RENAME cgltf.txt         COMPONENT program)
+install(FILES "${nlohmann_json_SOURCE_DIR}/LICENSE.MIT" DESTINATION licenses RENAME nlohmann-json.txt COMPONENT program)
+install(FILES "${miniz_SOURCE_DIR}/LICENSE"             DESTINATION licenses RENAME miniz.txt         COMPONENT program)
+if(CMAKE_EXE_LINKER_FLAGS MATCHES "-static" AND EXISTS /usr/share/doc/libc6-dev/copyright)
+    install(FILES /usr/share/doc/libc6-dev/copyright DESTINATION licenses RENAME glibc.txt COMPONENT program)
+endif()
+
 if(GLBSKETCH_VIEWER_TESTS)
     enable_testing()
     add_subdirectory(tests)
