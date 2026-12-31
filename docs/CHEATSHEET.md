@@ -15,7 +15,7 @@ cmake --build --preset mingw
 ctest --preset mingw
 ```
 
-The first configuration downloads glbsketch, cgltf and JSON for Modern C++, and GoogleTest unless the system has it. The program is
+The first configuration downloads glbsketch, cgltf, JSON for Modern C++ and miniz, and GoogleTest unless the system has it. The program is
 `build/mingw/glbsketch-viewer`; with `msvc` it is in `build/msvc/RelWithDebInfo/`.
 
 ## With a glbsketch that is not released

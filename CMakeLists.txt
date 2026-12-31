@@ -18,8 +18,8 @@ endif()
 # To try a change of glbsketch that is not released: -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=<its folder>
 include(FetchContent)
 FetchContent_Declare(glbsketch
-    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.1.2.zip
-    URL_HASH SHA256=0f5a981b3a8f22a8378468be4427ab1d6625b3e3cfd9c87ba7319b7cfa65f571
+    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.1.3.zip
+    URL_HASH SHA256=2ae84b76e40ff4e275a750884a68ebdb2ba67169b3557cea9532d92ffc107b6c
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM)
 FetchContent_Declare(nlohmann_json
@@ -27,7 +27,13 @@ FetchContent_Declare(nlohmann_json
     URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM)
-FetchContent_MakeAvailable(glbsketch nlohmann_json)
+FetchContent_Declare(miniz
+    URL      https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip
+    URL_HASH SHA256=f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(glbsketch nlohmann_json miniz)
+add_library(miniz STATIC "${miniz_SOURCE_DIR}/miniz.c") # what is released has no build of its own
+target_include_directories(miniz SYSTEM PUBLIC "${miniz_SOURCE_DIR}")
 
 # For our own code; what is downloaded is compiled as it comes.
 add_library(viewer_warnings INTERFACE)
@@ -39,10 +45,15 @@ else()
 endif()
 
 # All of the program but main(), so that the tests can reach it.
-add_library(viewer STATIC src/mcp_server.cpp src/mcp_server.hpp)
+add_library(viewer STATIC
+    src/arguments.cpp src/arguments.hpp
+    src/mcp_server.cpp src/mcp_server.hpp
+    src/picture.cpp src/picture.hpp
+    src/scene_tools.cpp src/scene_tools.hpp
+    src/tool.hpp)
 target_include_directories(viewer PUBLIC src)
 target_compile_features(viewer PUBLIC cxx_std_20)
-target_link_libraries(viewer PUBLIC glbsketch::glbsketch nlohmann_json::nlohmann_json PRIVATE viewer_warnings)
+target_link_libraries(viewer PUBLIC glbsketch::glbsketch nlohmann_json::nlohmann_json PRIVATE miniz viewer_warnings)
 set_target_properties(viewer PROPERTIES CXX_EXTENSIONS OFF)
 
 add_executable(glbsketch-viewer src/main.cpp)

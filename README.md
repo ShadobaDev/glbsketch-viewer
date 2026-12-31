@@ -12,7 +12,14 @@ It is for judging shape, proportion and placement. Materials, textures and trans
 
 ## Status
 
-Not released, and of no use yet: the server starts and answers an MCP client, but has no tools. What comes first is in [TODO](docs/TODO.md).
+Not released yet. It has four tools; what comes before the first release is in [TODO](docs/TODO.md).
+
+| Tool | Tells |
+|---|---|
+| `scene` | what is in a file: each thing's name, size and place |
+| `check` | what goes through what, and what hangs in the air |
+| `look` | what it looks like, from one side or from several on one sheet, and what is seen in the picture |
+| `at` | what is at points of that picture, and how far |
 
 ## Building it
 
@@ -25,10 +32,10 @@ cmake --build --preset mingw
 
 ## Giving it to an assistant
 
-A client starts it with the word `mcp`. In Claude Code:
+A client starts it with the word `mcp`. In Claude Code, for every folder you work in:
 
 ```bash
-claude mcp add glbsketch-viewer -- /path/to/glbsketch-viewer mcp
+claude mcp add --scope user glbsketch-viewer -- /path/to/glbsketch-viewer mcp
 ```
 
 ## Documentation
@@ -43,7 +50,8 @@ claude mcp add glbsketch-viewer -- /path/to/glbsketch-viewer mcp
 ## Licence
 
 [GPL-3.0](LICENSE). Built into it, under the MIT licence, are [glbsketch](https://github.com/ShadobaDev/glbsketch) with
-[cgltf](https://github.com/jkuhlmann/cgltf) by Johannes Kuhlmann, and [JSON for Modern C++](https://github.com/nlohmann/json) by Niels Lohmann.
+[cgltf](https://github.com/jkuhlmann/cgltf) by Johannes Kuhlmann, [JSON for Modern C++](https://github.com/nlohmann/json) by Niels Lohmann, and
+[miniz](https://github.com/richgel999/miniz) by Rich Geldreich and others.
 
 ## Contributing
 

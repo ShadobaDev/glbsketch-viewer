@@ -10,8 +10,9 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(GTest)
 endif()
 
-add_executable(viewer-tests test_mcp_server.cpp)
-target_link_libraries(viewer-tests PRIVATE viewer viewer_warnings GTest::gtest_main)
+add_executable(viewer-tests test_mcp_server.cpp test_picture.cpp test_scene_tools.cpp)
+target_include_directories(viewer-tests SYSTEM PRIVATE "${glbsketch_SOURCE_DIR}/tests") # its glb_builder.hpp makes scenes
+target_link_libraries(viewer-tests PRIVATE viewer miniz viewer_warnings GTest::gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(viewer-tests DISCOVERY_MODE PRE_TEST)

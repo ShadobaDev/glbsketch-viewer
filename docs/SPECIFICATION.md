@@ -4,7 +4,7 @@ What glbsketch-viewer does and what must not break. It describes the program as 
 
 ## What it is
 
-A program an MCP client starts, for an AI assistant. It has no tools yet: it tells the client who it is and that its list of tools is empty.
+A program an MCP client starts, for an AI assistant that reviews a scene it has modelled. It reads GLB files and answers with words and pictures.
 
 - It writes no file and opens no network.
 - It has the rights of whoever started it, and asks for no others.
@@ -19,6 +19,37 @@ A program an MCP client starts, for an AI assistant. It has no tools yet: it tel
 
 Anything else tells what can be said on stderr and ends with 2.
 
+## The tools
+
+Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its things and their versions are named, and how it is drawn is
+[glbsketch's specification](https://github.com/ShadobaDev/glbsketch/blob/main/docs/SPECIFICATION.md).
+
+| Tool | Given | Answers |
+|---|---|---|
+| `scene` | `file` | each thing's name, size and place, up to 500 of them |
+| `check` | `file`; which versions, how little only touches | which things go through each other, how far and which way one has to move to come free, the smaller or the one that is lifted, and where they meet; which hang in the air, how far from the nearest; which versions were not checked |
+| `look` | `file`; from where, which versions, what to hide, the size, a grid, things to colour; or several `views` | a PNG; where the camera stood; what is seen, how much of the picture it takes and where; what is not seen; what was left out |
+| `at` | the same, and up to 50 `points` of the picture | what thing is at each, where in the scene, how far |
+
+- **`check` tells what is so,** by glbsketch's *A check*, and leaves it to the assistant what is a mistake. It checks what is seen together: of each thing one version.
+- **The file is read at each call** and nothing of it is kept, so the answer is always of the file as it is.
+- **From where:** `start`, one of glbsketch's starting shots, or `from`, a place. Not told, it is the whole scene, or eye level when a `subject` is told. The way it looks
+  is the shot's, or `to`, or `yaw` and `pitch`; with `from` and a `subject`, the middle of that thing.
+- **A `subject` told with its version,** `door@open`, is shown in that version.
+- **A `start` with `yaw` or `pitch`** is the same shot from the side from which it looks that way: the camera goes round. `whole` then has all of the scene in the picture.
+  Walls and a ceiling in the way are hidden, and told as left out: things that are thin, take more than half of the scene's length and height, and stand between the
+  camera and the scene's middle.
+- **`views`** puts up to six pictures on one sheet, row by row. What a view does not say is as said beside `views`; its own `from` stands in place of a `start` said there, its `to` of
+  a `yaw` and `pitch`, and the other way round. For each view it is told what is seen, the largest first; for all of them together, what none shows.
+- **`colour`** fills up to twelve things, whichever their version, with a colour each, told by its name. In a shadow the colour is darker.
+- **The answer to `look` tells the camera in numbers** that can be given back, changed a little.
+- **The same call on the same file gives the same picture:** glbsketch's, in the colours of its command-line tool.
+- **How much of the picture** a thing takes is counted from its pixels. Past the first 255 things it is counted from a rougher drawing.
+- **What is wrong with a call is told in a sentence** the assistant can act on, as an answer with `isError`: a name that is not in the scene, an argument that does
+  not exist, two that contradict each other. None is passed over.
+- **Bounds:** a picture, or a whole sheet, has 64 to 2000 pixels a side; a file is within glbsketch's `Limits`.
+- **Materials, textures, colours and transparency are not drawn,** and the assistant is told so.
+
 ## The protocol
 
 [MCP](https://modelcontextprotocol.io/specification/2026-07-28) over stdio: one JSON-RPC message a line, in UTF-8. stdout carries messages of the protocol only.
@@ -31,7 +62,7 @@ The program ends when its input does.
 
 Both may be served by one process. A request that neither tells its version nor follows an `initialize` is refused, as the protocol demands.
 
-- **Answered:** `server/discover`, `tools/list`; after a handshake `tools/list`; `ping` and `initialize` without a version on the request.
+- **Answered:** `server/discover`, `tools/list`, `tools/call`; after a handshake `tools/list`, `tools/call`; `ping` and `initialize` without a version on the request.
 - **Not offered:** `subscriptions/listen`, as nothing here changes while the program runs; prompts and resources. They are unknown methods.
 - **A line that is no request** gets an error and the next is read. With no id to be read, the error has none, as MCP has it, where plain JSON-RPC would put null.
 - **Notifications** get no answer. Requests are answered one at a time in their order, so a cancellation comes too late and is passed over.
@@ -42,6 +73,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 
 | | Version | Licence | For |
 |---|---|---|---|
-| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.1.2 | MIT | reading and drawing scenes |
+| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.1.3 | MIT | reading and drawing scenes |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
+| [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |

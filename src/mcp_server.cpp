@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <exception>
 #include <istream>
 #include <ostream>
 #include <string_view>
@@ -28,6 +29,14 @@ namespace {
 using nlohmann::json;
 
 constexpr const char* k_name = "glbsketch-viewer";
+
+/// What every assistant is told before it uses the tools.
+constexpr const char* k_instructions =
+    "Shows what a 3D scene in a GLB file looks like, to review what has been modelled: shape, proportion, placement. Start with scene for the names and "
+    "sizes, then look. The file is read anew at each call, so export it again and look again. For mistakes, use check, and look at the places it tells: some of what it tells is meant to be so. Wrong sizes and wrong places it does not "
+    "find: those you see in look and in the numbers of scene. Metres and degrees; z is up, x and y lie along the floor, "
+    "as in Blender (a GLB's own x, y, z is x, -z, y here). Pictures are lines and shadow only: materials, colours, textures and transparency are never drawn, so say "
+    "nothing of them from a picture.";
 
 constexpr const char* k_perRequest = "2026-07-28"; //!< The version told on every request.
 /// Those a client begins with `initialize`, the newest first.
@@ -79,16 +88,40 @@ std::string refused(const json& id, const Refusal& why)
 
 } // namespace
 
-McpServer::McpServer(std::string version) : m_version(std::move(version)) {}
+McpServer::McpServer(std::string version, std::vector<Tool> tools) : m_version(std::move(version)), m_tools(std::move(tools)) {}
 
 json McpServer::serverInfo() const
 {
     return {{"name", k_name}, {"version", m_version}};
 }
 
+json McpServer::toolList() const
+{
+    json list = json::array();
+    for (const Tool& tool : m_tools)
+        list.push_back({{"name", tool.name}, {"title", tool.title}, {"description", tool.description}, {"inputSchema", tool.schema},
+                        {"annotations", {{"readOnlyHint", true}, {"openWorldHint", false}}}});
+    return {{"tools", list}};
+}
+
+json McpServer::called(const json& params) const
+{
+    const json name      = params.value("name", json());
+    const json arguments = params.value("arguments", json::object());
+    const auto tool      = std::ranges::find_if(m_tools, [&](const Tool& t) { return name == t.name; });
+    if (tool == m_tools.end())
+        throw Refusal{k_invalidParams, "Unknown tool: " + name.dump()};
+    if (!arguments.is_object())
+        throw Refusal{k_invalidParams, "arguments is not an object"};
+    try {
+        return {{"content", tool->run(arguments)}, {"isError", false}};
+    } catch (const std::exception& e) { // told to the assistant, which can put it right
+        return {{"content", json::array({text(e.what())})}, {"isError", true}};
+    }
+}
+
 json McpServer::resultOf(const std::string& method, const json& params)
 {
-    const json tools        = json::array();
     const json capabilities = {{"tools", json::object()}};
 
     const json meta = params.value("_meta", json::object());
@@ -104,9 +137,11 @@ json McpServer::resultOf(const std::string& method, const json& params)
 
         json result;
         if (method == "server/discover")
-            result = kept({{"supportedVersions", {k_perRequest}}, {"capabilities", capabilities}});
+            result = kept({{"supportedVersions", {k_perRequest}}, {"capabilities", capabilities}, {"instructions", k_instructions}});
         else if (method == "tools/list")
-            result = kept({{"tools", tools}});
+            result = kept(toolList());
+        else if (method == "tools/call")
+            result = called(params);
         else
             throw Refusal{k_methodNotFound, "Unknown method: " + method};
         result["resultType"] = "complete";
@@ -118,14 +153,16 @@ json McpServer::resultOf(const std::string& method, const json& params)
         const json asked = params.value("protocolVersion", json());
         const bool known = asked.is_string() && std::ranges::find(k_begun, asked.get<std::string>()) != k_begun.end();
         m_begun          = true;
-        return {{"protocolVersion", known ? asked : json(k_begun.front())}, {"capabilities", capabilities}, {"serverInfo", serverInfo()}};
+        return {{"protocolVersion", known ? asked : json(k_begun.front())}, {"capabilities", capabilities}, {"serverInfo", serverInfo()}, {"instructions", k_instructions}};
     }
     if (method == "ping")
         return json::object();
     if (!m_begun)
         throw Refusal{k_invalidParams, std::string("_meta lacks ") + k_metaVersion + ", and the client has not sent initialize"};
     if (method == "tools/list")
-        return {{"tools", tools}};
+        return toolList();
+    if (method == "tools/call")
+        return called(params);
     throw Refusal{k_methodNotFound, "Unknown method: " + method};
 }
 
@@ -134,7 +171,7 @@ std::string McpServer::answer(const std::string& message)
     json request;
     try {
         request = json::parse(message);
-    } catch (const json::parse_error& e) {
+    } catch (const json::exception& e) { // a number past what a double holds is not a parse_error
         return refused(nullptr, {k_parseError, e.what()});
     }
 
