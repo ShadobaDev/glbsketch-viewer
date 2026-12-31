@@ -57,7 +57,7 @@ TEST(Picture, FillsWithAColourUnderTheRest)
     glbsketch::Drawing drawing;
     drawing.width = 4, drawing.height = 1;
     drawing.ink   = {0, 0, 0, 0};
-    drawing.shade = {0, 255, 0, 255};
+    drawing.occlusion = {0, 255, 0, 255};
     drawing.seen  = {1, 1, 2, 0}; // the second has no colour of its own
     const std::array<viewer::Colour, 1> fills{{{255, 0, 100}}};
     const std::string                   out = viewer::coloured(drawing, fills);
@@ -65,7 +65,7 @@ TEST(Picture, FillsWithAColourUnderTheRest)
     EXPECT_EQ(at(0), 255);
     EXPECT_EQ(at(1), 0);
     EXPECT_EQ(at(2), 100);
-    EXPECT_NEAR(at(3), 208, 1); // darker in the shadow, and red still
+    EXPECT_NEAR(at(3), 208, 1); // darker where it is shut in, and red still
     EXPECT_EQ(at(4), 0);
     EXPECT_EQ(at(6), 255);
     EXPECT_EQ(at(7), 255);

@@ -84,10 +84,22 @@ std::string place(const Vec3& p)
     return std::format("({}, {}, {})", number(p.x), number(p.y), number(p.z));
 }
 
-/// As it is given to show, hide or subject; in quotes, for it may have anything in it.
+/// Its name with its version, as it is given to show.
+std::string wholeName(const Object& thing)
+{
+    return thing.version.empty() ? thing.name : thing.name + '@' + thing.version;
+}
+
+/// Whether \p name is that of \p thing: with its version, or without, whichever that is.
+bool isCalled(const Object& thing, const std::string& name)
+{
+    return name == thing.name || name == wholeName(thing);
+}
+
+/// As it is given to show, hide, subject or colour; in quotes, for it may have anything in it.
 std::string quoted(const Object& thing)
 {
-    return json(thing.version.empty() ? thing.name : thing.name + '@' + thing.version).dump(-1, ' ', false, json::error_handler_t::replace);
+    return json(wholeName(thing)).dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 std::string listed(const std::vector<std::string>& names)
@@ -168,7 +180,7 @@ bool named(const Scene& scene, const std::string& name)
 
 [[noreturn]] void refuseAbsent(const std::vector<std::string>& absent)
 {
-    throw std::invalid_argument("Not in the scene: " + listed(absent) + ". The tool scene tells the names; hide and colour take one without its version.");
+    throw std::invalid_argument("Not in the scene: " + listed(absent) + ". The tool scene tells the names.");
 }
 
 /// Hides the walls and the ceiling the camera has to look through: what is flat, large, and between it and the middle of the scene.
@@ -211,7 +223,14 @@ void standBack(View& view)
 /// The thing called \p name, its version with it, or the end of the scene's things.
 auto withVersion(const Scene& scene, const std::string& name)
 {
-    return std::ranges::find_if(scene.objects(), [&](const Object& o) { return name == (o.version.empty() ? o.name : o.name + '@' + o.version); });
+    return std::ranges::find_if(scene.objects(), [&](const Object& o) { return name == wholeName(o); });
+}
+
+/// The things \p shot shows, wherever its camera is: none is left out for being round it.
+std::vector<std::size_t> shownFromAnywhere(const Scene& scene, Shot shot)
+{
+    shot.camera.at.z = scene.box().high.z + 1; // over it all, and so in nothing
+    return drawnObjects(scene, shot);
 }
 
 /// Puts the versions to show into \p shot. \return The names the scene does not have.
@@ -233,16 +252,20 @@ View viewOf(Arguments& given, const Scene& scene, Size size)
     View                     view{scene, {}, size.width, size.height};
     const auto&              things = view.scene.objects();
     std::vector<std::string> absent = show(given, scene, view.shot);
-    view.shot.hidden = given.list("hide");
-    auto subject     = given.words("subject");
+    auto                     subject = given.words("subject");
     if (subject && !named(scene, *subject))
         if (const auto it = withVersion(scene, *subject); it != things.end()) { // told with its version: that one is shown
             view.shot.versions.push_back({it->name, it->version});
             subject = it->name;
         }
-    for (const std::string& name : view.shot.hidden)
-        if (!named(scene, name))
+    const auto shown = shownFromAnywhere(scene, view.shot);
+    for (const std::string& name : given.list("hide")) {
+        const auto called = [&](const Object& o) { return isCalled(o, name); };
+        if (std::ranges::none_of(things, called))
             absent.push_back(json(name).dump());
+        else if (const auto it = std::ranges::find_if(shown, [&](std::size_t i) { return called(things[i]); }); it != shown.end())
+            view.shot.hidden.push_back(things[*it].name); // a version that is not shown needs no hiding, and the one that is, stays
+    }
     if (subject && !named(scene, *subject))
         absent.push_back(json(*subject).dump());
     if (!absent.empty())
@@ -286,10 +309,10 @@ View viewOf(Arguments& given, const Scene& scene, Size size)
         camera = aimed(camera, point);
     } else if (from && subject && !yaw && !pitch) {
         const auto drawn = drawnObjects(view.scene, view.shot);
-        const auto shown = std::ranges::find_if(drawn, [&](std::size_t i) { return things[i].name == *subject; });
-        if (shown == drawn.end())
+        const auto seen  = std::ranges::find_if(drawn, [&](std::size_t i) { return things[i].name == *subject; });
+        if (seen == drawn.end())
             throw std::invalid_argument("The camera cannot be turned to the subject: it is hidden, or the camera stands in it.");
-        camera = aimed(camera, middle(things[*shown].box));
+        camera = aimed(camera, middle(things[*seen].box));
     }
     camera.roll          = given.number("roll", -k_mostAngle, k_mostAngle).value_or(camera.roll);
     camera.width         = angle.value_or(camera.width);
@@ -389,18 +412,23 @@ struct Seeing {
 /// \param coloured Names of the things that are filled, each with the paint of its place.
 Seeing see(View view, std::optional<float> grid, const std::vector<std::string>& coloured)
 {
-    DrawOptions how{.width = view.width, .height = view.height, .grid = grid.has_value()};
+    DrawOptions how{.width = view.width, .height = view.height, .shade = false, .grid = grid.has_value()};
+    how.occlusion = true; // and no shade: a room is dark all over unless told which of its things shine
     how.gridEvery = grid.value_or(how.gridEvery);
 
     Seeing out{std::move(view), {}, {}, {}};
     out.drawn = drawnObjects(out.view.scene, out.view.shot);
-    std::vector<std::string> names = coloured; // first, so that their places are those of their paints
+    const auto&              things = out.view.scene.objects();
+    std::vector<std::string> names; // the coloured first, so that their places are those of their fills
+    std::vector<Colour>      fills;
+    for (std::size_t n = 0; n < coloured.size(); ++n)
+        if (const auto it = std::ranges::find_if(out.drawn, [&](std::size_t i) { return isCalled(things[i], coloured[n]); }); it != out.drawn.end()) {
+            names.push_back(things[*it].name);
+            fills.push_back(k_paints[n].colour);
+        }
     for (const std::size_t i : out.drawn)
-        if (const std::string& name = out.view.scene.objects()[i].name; std::ranges::find(coloured, name) == coloured.end())
-            names.push_back(name);
-    std::vector<Colour> fills;
-    for (std::size_t i = 0; i < coloured.size(); ++i)
-        fills.push_back(k_paints[i].colour);
+        if (std::ranges::count(std::span(names).first(fills.size()), things[i].name) == 0)
+            names.push_back(things[i].name);
 
     // The picture tells the first things apart itself; for those past what it can, it is drawn again, roughly.
     for (std::size_t at = 0; at == 0 || at < names.size(); at += k_mostSubjects) {
@@ -408,7 +436,7 @@ Seeing see(View view, std::optional<float> grid, const std::vector<std::string>&
         how.subjects    = {some.begin(), some.end()};
         if (at > 0) {
             how.fineness = 1;
-            how.shade = how.grid = false;
+            how.occlusion = how.grid = false;
         }
         const Drawing drawing = draw(out.view.scene, out.view.shot, how).value();
         if (at == 0)
@@ -459,10 +487,12 @@ json look(const json& arguments)
         throw std::invalid_argument(std::format("colour takes up to {} names: more colours could not be told apart.", k_paints.size()));
     std::vector<std::string> absent;
     for (std::size_t i = 0; i < coloured.size(); ++i) {
-        if (!named(scene, coloured[i]))
+        const auto called = [&](const Object& o) { return isCalled(o, coloured[i]); };
+        if (std::ranges::none_of(scene.objects(), called))
             absent.push_back(json(coloured[i]).dump());
-        if (std::find(coloured.begin(), coloured.begin() + static_cast<std::ptrdiff_t>(i), coloured[i]) != coloured.begin() + static_cast<std::ptrdiff_t>(i))
-            throw std::invalid_argument("colour names " + json(coloured[i]).dump() + " twice.");
+        for (const std::string& before : std::span(coloured).first(i))
+            if (std::ranges::any_of(scene.objects(), [&](const Object& o) { return called(o) && isCalled(o, before); }))
+                throw std::invalid_argument("colour names " + json(coloured[i]).dump() + " twice: one thing takes one colour.");
     }
     if (!absent.empty())
         refuseAbsent(absent);
@@ -555,10 +585,9 @@ json tellCheck(const json& arguments)
     given.nothingElse();
     if (!absent.empty())
         refuseAbsent(absent);
-    shot.camera.at.z = scene.box().high.z + 1; // over it all, and so in nothing that would be left out for it
 
     const auto&              things = scene.objects();
-    const auto               there  = drawnObjects(scene, shot);
+    const auto               there  = shownFromAnywhere(scene, shot);
     const Checked            found  = check(scene, there, how).value();
     std::vector<std::string> through, hanging, unsure, others;
     for (const Checked::Through& one : found.through)
@@ -620,10 +649,10 @@ json viewSchema(const json& more, const json& required)
         {"lens", {{"type", "string"}, {"enum", {"straight", "panorama", "fisheye"}}, {"description", "straight as a rule; the others take in 100 degrees and more."}}},
         {"upright", one("boolean", "Walls stay upright though the camera looks up or down.")},
         {"show", names("Versions to show, as \"door@open\". Of a thing with versions, one is shown: the first, unless said here.")},
-        {"hide", names("Things to leave out, whichever their version: a wall in the way.")},
+        {"hide", names("Things to leave out: a wall in the way. \"door\" is the door in any version, \"door@open\" only the open one.")},
         {"size", numbers(2, "Width and height of the picture, or of the whole sheet, in pixels, 64 to 2000; [1200, 900] as a rule, [1600, 1200] of a sheet.")},
         {"grid", one("number", "Draws a grid on flat surfaces, so many metres to a square: 0.5 to judge sizes in a room.")},
-        {"colour", names("Up to 12 things to fill with a colour each, by name without a version; the answer tells which has which. For telling small or crowded things apart.")}};
+        {"colour", names("Up to 12 things to fill with a colour each, named as in hide; the answer tells which has which. For telling small or crowded things apart.")}};
     properties.update(more);
     return {{"type", "object"}, {"properties", properties}, {"required", required}, {"additionalProperties", false}};
 }
@@ -656,7 +685,7 @@ std::vector<Tool> sceneTools()
           {"additionalProperties", false}},
          tellCheck},
         {"look", "Look at a scene",
-         "Draws a scene as lines and shadow, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
+         "Draws a scene as lines, with grey where things are close together, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
          "from, yaw and pitch again with other numbers. To review a scene, ask for several views on one sheet: one side hides what another shows.",
          viewSchema({{"views", views}}, json::array({"file"})), look},
         {"at", "What is at a place in the picture",

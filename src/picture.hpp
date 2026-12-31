@@ -25,7 +25,7 @@ namespace viewer {
 using Colour = std::array<float, 3>; //!< Red, green and blue, 0 to 255.
 
 /**
- * \brief The drawing's parts coloured, as RGB row by row: the colours of glbsketch's own tool.
+ * \brief The drawing's parts coloured, as RGB row by row: its lines, its grid and its occlusion.
  * \param fills Of the drawing's first subjects, in their order: the paper under them has these colours.
  */
 [[nodiscard]] std::string coloured(const glbsketch::Drawing& drawing, std::span<const Colour> fills = {});

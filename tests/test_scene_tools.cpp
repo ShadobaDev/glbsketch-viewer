@@ -101,7 +101,7 @@ TEST_F(SceneTools, DrawsWhatTheLibraryDraws)
     shot.camera.at = {1.5f, -2, 1};
     shot.versions  = {{"door", "open"}};
     shot.hidden    = {"floor"};
-    const auto drawing = glbsketch::draw(glbsketch::Scene::read(bytes), shot, {.width = 160, .height = 90, .grid = true});
+    const auto drawing = glbsketch::draw(glbsketch::Scene::read(bytes), shot, {.width = 160, .height = 90, .shade = false, .grid = true, .occlusion = true});
     ASSERT_EQ(answer.size(), 2u);
     EXPECT_EQ(answer[0]["mimeType"], "image/png");
     EXPECT_EQ(answer[0]["data"], viewer::base64Of(viewer::pngOf(160, 90, viewer::coloured(*drawing))));
@@ -215,6 +215,31 @@ TEST_F(SceneTools, FillsTheThingsNamedAndTellsWithWhat)
     EXPECT_TRUE(has(answer[1]["text"], asked("look", plain)[1]["text"].get<std::string>())); // else it tells the same
 }
 
+TEST_F(SceneTools, HidesAndFillsAVersionOnlyWhereItIsShown)
+{
+    const json plain{{"file", file(u8"room.glb", room())}, {"from", {2, -4, 1}}, {"yaw", 10}, {"size", {128, 128}}}; // the shut door is shown
+    const auto with = [&](const json& more) {
+        json arguments = plain;
+        arguments.update(more);
+        return asked("look", arguments);
+    };
+    const json bare = asked("look", plain), open = json::array({"door@open"});
+    EXPECT_EQ(with({{"hide", {"door@shut"}}}), with({{"hide", {"door"}}}));
+    EXPECT_NE(with({{"hide", {"door@shut"}}})[0], bare[0]);
+    EXPECT_EQ(with({{"hide", {"door@open"}}}), bare); // the shut one stays
+    EXPECT_EQ(with({{"hide", open}, {"show", open}})[0], with({{"hide", {"door"}}})[0]);
+    EXPECT_EQ(with({{"hide", open}, {"subject", "door@open"}})[0], with({{"hide", {"door"}}})[0]); // the subject's version is the one shown
+
+    EXPECT_EQ(with({{"colour", {"door@shut"}}})[0], with({{"colour", {"door"}}})[0]);
+    EXPECT_NE(with({{"colour", {"door@shut"}}})[0], bare[0]);
+    EXPECT_EQ(with({{"colour", {"door@open"}}})[0], bare[0]);
+    // Each version has its own colour, and those after it keep theirs.
+    const json both = json::array({"door@open", "door@shut", "crate"});
+    EXPECT_EQ(with({{"colour", both}, {"hide", {"floor"}}})[0], with({{"colour", {"floor", "door", "crate"}}, {"hide", {"floor"}}})[0]);
+    EXPECT_NE(with({{"colour", both}})[0], with({{"colour", {"door", "crate"}}})[0]);
+    EXPECT_TRUE(has(with({{"colour", both}})[1]["text"], "Coloured: \"door@open\" red, \"door@shut\" green, \"crate\" yellow.\n")) << with({{"colour", both}})[1]["text"];
+}
+
 TEST_F(SceneTools, ChecksWhatGoesThroughWhatAndWhatHangs)
 {
     GlbBuilder b;
@@ -277,6 +302,9 @@ TEST_F(SceneTools, SaysWhatIsWrongWithACall)
     EXPECT_TRUE(has(refused({{"from", {0, 0, 1}}, {"subject", "crate"}, {"hide", {"crate"}}}), "cannot be turned"));
     EXPECT_TRUE(has(refused({{"colour", {"cat"}}}), "Not in the scene: \"cat\""));
     EXPECT_TRUE(has(refused({{"colour", {"crate", "crate"}}}), "twice"));
+    EXPECT_TRUE(has(refused({{"colour", {"door", "door@open"}}}), "twice"));
+    EXPECT_TRUE(has(refused({{"colour", {"crate@open"}}, {"hide", {"crate"}}}), "Not in the scene: \"crate@open\""));
+    EXPECT_TRUE(has(refused({{"hide", {"door@ajar"}}}), "Not in the scene: \"door@ajar\""));
     EXPECT_TRUE(has(refused({{"colour", json::array({"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"})}}), "up to 12"));
     EXPECT_TRUE(has(refused({{"views", json::array()}}), "1 to 6 objects"));
     EXPECT_TRUE(has(refused({{"views", {5}}}), "1 to 6 objects"));
