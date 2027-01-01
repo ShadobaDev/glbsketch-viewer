@@ -22,6 +22,7 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -43,11 +44,35 @@ float scaleOfScreen()
     return scale > 0 ? scale : 1; // not known
 }
 
+/**
+ * \brief Lets the user choose a scene or a plug-in, without waiting for it.
+ * \param chosen The event that then comes: data1 is the file's name, or data2 what went wrong; both are to be freed with SDL_free().
+ */
+void askOfFile(SDL_Window* window, std::uint32_t chosen)
+{
+#ifdef _WIN32
+    constexpr const char* k_library = "dll";
+#else
+    constexpr const char* k_library = "so";
+#endif
+    static constexpr std::array<SDL_DialogFileFilter, 2> s_filters{{{"Scenes (GLB)", "glb"}, {"Plug-ins with a glbsketch", k_library}}}; // read until the answer comes
+    const auto tell = [](void* event, const char* const* files, int) { // maybe on another thread, and after the window is gone
+        if (files && !*files)
+            return; // nothing was chosen
+        SDL_Event told{};
+        told.type       = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(event));
+        told.user.data1 = files ? SDL_strdup(*files) : nullptr;
+        told.user.data2 = files ? nullptr : SDL_strdup(SDL_GetError());
+        SDL_PushEvent(&told);
+    };
+    SDL_ShowOpenFileDialog(tell, reinterpret_cast<void*>(static_cast<std::uintptr_t>(chosen)), window, s_filters.data(), static_cast<int>(s_filters.size()), nullptr, false);
+}
+
 /// The window, with the picture and the panel in it.
 class Window {
 public:
     Window()
-        : m_ready(SDL_RegisterEvents(1)), m_scale(scaleOfScreen()),
+        : m_ready(SDL_RegisterEvents(2)), m_chosen(m_ready + 1), m_scale(scaleOfScreen()),
           m_window(viewer::orThrow(SDL_CreateWindow("glbsketch-window " GLBSKETCH_VIEWER_VERSION, scaled(k_width), scaled(k_height), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY))),
           m_renderer(viewer::orThrow(SDL_CreateRenderer(m_window.get(), nullptr))), m_gui(m_window.get(), m_renderer.get(), m_scale),
           m_bench([ready = m_ready] {
@@ -55,7 +80,7 @@ public:
               event.type = ready;
               SDL_PushEvent(&event);
           }),
-          m_picture(m_bench, m_window.get(), m_renderer.get()), m_panel(m_bench, m_picture, m_scale)
+          m_picture(m_bench, m_window.get(), m_renderer.get()), m_panel(m_bench, m_picture, m_scale, [this] { askOfFile(m_window.get(), m_chosen); })
     {
         SDL_SetRenderVSync(m_renderer.get(), 1);
     }
@@ -74,6 +99,8 @@ public:
                     open = false;
                 if (event.type == SDL_EVENT_DROP_FILE)
                     m_bench.open(event.drop.data);
+                if (event.type == m_chosen)
+                    take(event.user);
                 if (event.type == SDL_EVENT_MOUSE_MOTION) {
                     m_by.x += event.motion.xrel;
                     m_by.y += event.motion.yrel;
@@ -93,6 +120,17 @@ public:
 
 private:
     [[nodiscard]] int scaled(int length) const { return static_cast<int>(static_cast<float>(length) * m_scale); }
+
+    /// What askOfFile() tells.
+    void take(const SDL_UserEvent& chosen)
+    {
+        if (chosen.data1)
+            m_bench.open(static_cast<const char*>(chosen.data1));
+        else
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "glbsketch-window", static_cast<const char*>(chosen.data2), m_window.get());
+        SDL_free(chosen.data1);
+        SDL_free(chosen.data2);
+    }
 
     void show()
     {
@@ -131,6 +169,7 @@ private:
     // In this order: each is closed before those it stands on.
     viewer::Sdl                                   m_sdl;
     std::uint32_t                                 m_ready; //!< The event that says that a picture is drawn.
+    std::uint32_t                                 m_chosen; //!< The one that says that a file is chosen.
     float                                         m_scale;
     std::unique_ptr<SDL_Window, viewer::Closer>   m_window;
     std::unique_ptr<SDL_Renderer, viewer::Closer> m_renderer;

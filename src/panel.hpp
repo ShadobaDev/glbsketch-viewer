@@ -20,7 +20,9 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace viewer {
@@ -31,8 +33,11 @@ namespace viewer {
  */
 class Panel {
 public:
-    /// \param scale How much the screen enlarges what is shown.
-    Panel(Workbench& bench, PictureView& view, float scale) : m_bench(bench), m_view(view), m_scale(scale) {}
+    /**
+     * \param scale     How much the screen enlarges what is shown.
+     * \param askOfFile Lets the user choose a file to be opened.
+     */
+    Panel(Workbench& bench, PictureView& view, float scale, std::function<void()> askOfFile) : m_bench(bench), m_view(view), m_scale(scale), m_askOfFile(std::move(askOfFile)) {}
 
     void show(); //!< In Dear ImGui's window.
 
@@ -52,13 +57,15 @@ private:
     void put(std::vector<std::string>& names, const std::string& name, bool is);
     void choose(const std::string& name, const std::string& version);
 
-    Workbench&           m_bench;
-    PictureView&         m_view;
-    float                m_scale;
-    int                  m_times = 10; //!< To be measured.
-    std::array<char, 64> m_shotName{};
-    ImGuiTextFilter      m_filter;
-    std::string          m_toPick, m_picked; //!< The thing the menu is to be opened for, and the one it is of.
+    Workbench&            m_bench;
+    PictureView&          m_view;
+    float                 m_scale;
+    std::function<void()> m_askOfFile;
+    std::size_t           m_versions = 1;  //!< So many there were when last shown.
+    int                   m_times    = 10; //!< To be measured.
+    std::array<char, 64>  m_shotName{};
+    ImGuiTextFilter       m_filter;
+    std::string           m_toPick, m_picked; //!< The thing the menu is to be opened for, and the one it is of.
 };
 
 } // namespace viewer

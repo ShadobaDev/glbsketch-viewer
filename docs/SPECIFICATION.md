@@ -57,7 +57,7 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 ## The window
 
 `glbsketch-window [scene] [plug-in...]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
-screen, and how long the drawing took. A scene or a plug-in dropped on it is opened. It opens no network, and writes only the
+screen, and how long the drawing took. A scene or a plug-in is opened by choosing it or by dropping it on the window. It opens no network, and writes only the
 shots it is told to keep and, while a plug-in is loaded, a copy of it.
 
 - **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times and tells the best, the median and the worst.

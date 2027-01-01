@@ -76,8 +76,10 @@ const char* labelOf(const std::string& version) { return version.empty() ? "(no 
 void Panel::show()
 {
     const std::string& file = m_bench.reader().file();
+    if (ImGui::Button("Open..."))
+        m_askOfFile();
     if (file.empty())
-        ImGui::TextWrapped("Drop a GLB file here.");
+        ImGui::TextWrapped("Or drop a GLB file here.");
     else
         ImGui::TextWrapped("%s", file.c_str());
     if (m_bench.reader().isReading())
@@ -87,13 +89,15 @@ void Panel::show()
     if (!m_bench.scene())
         return;
     ImGui::Text("%zu things, %zu triangles", m_bench.things().size(), m_bench.scene()->triangleCount());
-    if (ImGui::CollapsingHeader("Versions and times", ImGuiTreeNodeFlags_DefaultOpen))
+    if (std::exchange(m_versions, m_bench.versions().all().size()) < m_bench.versions().all().size())
+        ImGui::SetNextItemOpen(true); // else a plug-in would be loaded and nothing be seen of it
+    if (ImGui::CollapsingHeader("Versions and times"))
         showTimes();
     if (ImGui::CollapsingHeader("Shots"))
         showShots();
     if (ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
         showCamera();
-    if (ImGui::CollapsingHeader("Drawing", ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader("Drawing"))
         showOptions();
     if (ImGui::CollapsingHeader("Light"))
         showLight();

@@ -7,7 +7,7 @@ Nobody needs it to use [glbsketch-viewer](https://github.com/ShadobaDev/glbsketc
 
 ## Starting it
 
-Unpack it anywhere; nothing is installed. Start it and drop a GLB file on it, or name the file:
+Unpack it anywhere; nothing is installed. Start it and press *Open...*, drop a GLB file on it, or name the file:
 
 ```bash
 glbsketch-window scene.glb
@@ -59,7 +59,7 @@ cmake -S plugin -B build/plugin-mine -DGLBSKETCH=/path/to/glbsketch   # a folder
 cmake --build build/plugin-mine --config Release
 ```
 
-Each makes a `glbsketch-plugin.dll`, or `.so` on Linux, in its folder; with Visual Studio in `Release` there. Drop them on the window, or name them after the scene.
+Each makes a `glbsketch-plugin.dll`, or `.so` on Linux, in its folder; with Visual Studio in `Release` there. Open them as you open a scene, choosing plug-ins in place of scenes in the dialog, drop them on the window, or name them after the scene.
 Mark two with *1* and *2*; the keys 1, 2 and 3 then show the one, the other, and what differs. Build a plug-in again while the window is open, and it is loaded again.
 
 **A plug-in is a program, and does what it likes with your rights:** load only what you built or trust.
