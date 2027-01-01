@@ -207,4 +207,5 @@ src/
   nothing from `src/`.
 - **Third-party code** is not copied into the repository: CMake downloads it, a published version checked by its hash.
 - **Names of constants** in a source file start with `k_`.
-- **Class-size exceptions:** none.
+- **Class-size exceptions:** `Workbench` (17 methods that act, and as many that only tell) is all of the window that is not on the screen: what can be done with the scene, its shot and
+  its picture, each by one short method. `VersionList` (8 and 7) is the aggregate of the versions compared.

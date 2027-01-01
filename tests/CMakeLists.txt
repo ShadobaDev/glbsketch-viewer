@@ -15,7 +15,7 @@ target_include_directories(viewer-tests SYSTEM PRIVATE "${glbsketch_SOURCE_DIR}/
 target_link_libraries(viewer-tests PRIVATE viewer miniz viewer_warnings GTest::gtest_main)
 
 if(GLBSKETCH_VIEWER_WINDOW)
-    target_sources(viewer-tests PRIVATE test_library.cpp test_window.cpp)
+    target_sources(viewer-tests PRIVATE test_library.cpp test_window.cpp test_workbench.cpp)
     add_glbsketch_plugin(test-plugin)
     add_dependencies(viewer-tests test-plugin)
     target_compile_definitions(viewer-tests PRIVATE "TEST_PLUGIN=\"$<TARGET_FILE:test-plugin>\"")

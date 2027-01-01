@@ -61,8 +61,12 @@ add_library(window_parts STATIC
     src/file_watch.cpp src/file_watch.hpp
     src/library.cpp src/library.hpp
     src/picture_zoom.cpp src/picture_zoom.hpp
+    src/scene_reader.cpp src/scene_reader.hpp
     src/shot_list.cpp src/shot_list.hpp
-    src/times.hpp)
+    src/things.cpp src/things.hpp
+    src/times.hpp
+    src/version_list.cpp src/version_list.hpp
+    src/workbench.cpp src/workbench.hpp)
 if(FETCHCONTENT_SOURCE_DIR_GLBSKETCH)
     set(glbsketch_is_folder TRUE)
 endif()
@@ -71,7 +75,11 @@ glbsketch_plugin_in(window_parts) # the version built in is reached as the loade
 find_package(Threads REQUIRED)
 target_link_libraries(window_parts PUBLIC viewer imgui Threads::Threads PRIVATE viewer_warnings)
 
-add_executable(glbsketch-window WIN32 src/window.cpp)
+add_executable(glbsketch-window WIN32
+    src/gui.cpp src/gui.hpp
+    src/panel.cpp src/panel.hpp
+    src/picture_view.cpp src/picture_view.hpp
+    src/window.cpp)
 target_include_directories(glbsketch-window SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/font")
 target_link_libraries(glbsketch-window PRIVATE window_parts viewer_warnings)
 
