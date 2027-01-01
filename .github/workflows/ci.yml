@@ -1,4 +1,4 @@
-# Builds and tests glbsketch-viewer on every supported toolchain, and on Linux once more under the sanitizers. The two builds that
+# Builds and tests glbsketch-viewer on every supported toolchain, with the window too, and on Linux once more under the sanitizers. The two builds that
 # are released, msvc and linux-gcc, are packed here too: a release takes the packages of this run, so what is published is what was tested.
 # Branches run nothing until a pull request is ready for review; each push to it then cancels the run it replaces.
 name: CI
@@ -26,10 +26,11 @@ jobs:
       matrix:
         include:
           # windows-2022, not windows-latest: the msvc preset's generator is "Visual Studio 17 2022".
-          - { os: windows-2022,   preset: msvc,      package: windows-x64 }
+          - { os: windows-2022,   preset: msvc,      package: windows-x64, options: -DGLBSKETCH_VIEWER_WINDOW=ON }
           - { os: windows-latest, preset: mingw }
           - { os: ubuntu-24.04,   preset: linux-gcc, package: linux-x64 }
           - { os: ubuntu-24.04,   preset: linux-asan }
+          - { os: ubuntu-24.04,   preset: linux-window }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -46,18 +47,23 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
+      - if: matrix.preset == 'linux-window' # what SDL is built with
+        run: >-
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev
+          libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev
+
       - name: Configure, build, test (MinGW)
         if: matrix.preset == 'mingw'
         shell: msys2 {0}
         run: |
-          cmake --preset mingw
+          cmake --preset mingw -DGLBSKETCH_VIEWER_WINDOW=ON
           cmake --build --preset mingw
           ctest --preset mingw
 
       - name: Configure, build, test
         if: matrix.preset != 'mingw'
         run: |
-          cmake --preset ${{ matrix.preset }}
+          cmake --preset ${{ matrix.preset }} ${{ matrix.options }}
           cmake --build --preset ${{ matrix.preset }}
           ctest --preset ${{ matrix.preset }}
 

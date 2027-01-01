@@ -17,6 +17,7 @@ work happens in.
 
 ---
 
-## Later
+## PATCH — additions
 
-- A window that follows the file, to watch an assistant work.
+- **A window for developing glbsketch** (`glbsketch-window`, begun: it shows a scene). To walk about in it, to see each part of a drawing and what it costs, and to
+  compare versions of glbsketch, each loaded as a shared library, in one picture. Released for Windows and Linux in a package of its own, beside the assistant's tool.

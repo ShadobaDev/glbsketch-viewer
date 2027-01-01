@@ -54,6 +54,13 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 - **Bounds:** a picture, or a whole sheet, has 64 to 2000 pixels a side; a file is within glbsketch's `Limits`.
 - **Materials, textures, colours and transparency are not drawn,** and the assistant is told so.
 
+## The window
+
+`glbsketch-window [file]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
+screen, and how long the drawing took: glbsketch's work alone. A file dropped on it is opened. It writes no file and opens no network.
+
+It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and the program for the assistant has nothing of it. It takes scenes of up to 4 GB and a hundred million triangles.
+
 ## The protocol
 
 [MCP](https://modelcontextprotocol.io/specification/2026-07-28) over stdio: one JSON-RPC message a line, in UTF-8. stdout carries messages of the protocol only.
@@ -81,6 +88,8 @@ Downloaded when the program is configured, at a fixed version checked by its has
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |
+| [SDL](https://github.com/libsdl-org/SDL) | 3.4.22 | Zlib | the window only: opening it, the mouse and the keys |
+| [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.1 | MIT | the window only: what is in its panel |
 
 On Linux the program also has the [GNU C Library](https://www.gnu.org/software/libc/) in it (LGPL-2.1 or later), that of the system it is built on. The texts of all these licences
 are released with it, in `licenses`.

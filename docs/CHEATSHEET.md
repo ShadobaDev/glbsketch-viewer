@@ -8,6 +8,7 @@ One preset per toolchain; the same name works for all three commands.
 | `mingw` | Windows | MSYS2 GCC + Ninja on PATH: `C:\msys64\ucrt64\bin` or `C:\msys64\mingw64\bin` |
 | `linux-gcc` | Linux / WSL | GCC + Ninja; the program is static, for any distribution |
 | `linux-asan` | Linux / WSL | GCC + AddressSanitizer and UBSan |
+| `linux-window` | Linux / WSL | GCC + Ninja, with the window; it needs the system's C library |
 
 ```bash
 cmake --preset mingw
@@ -37,6 +38,25 @@ cmake --preset mingw -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=../glbsketch
 ```
 
 `cmake --preset mingw -UFETCHCONTENT_SOURCE_DIR_GLBSKETCH` goes back to the pinned one.
+
+## With the window
+
+`glbsketch-window`, for those who develop glbsketch, is built only when asked for; it downloads SDL and Dear ImGui:
+
+```bash
+cmake --preset msvc -DGLBSKETCH_VIEWER_WINDOW=ON
+cmake --build build/msvc --config Release --target glbsketch-window
+build/msvc/Release/glbsketch-window scene.glb
+```
+
+Times are worth reading in a `Release` build only: with MSVC the preset's own `RelWithDebInfo` inlines less. With `mingw`, configure it with `-DCMAKE_BUILD_TYPE=Release`.
+
+On Linux the preset is `linux-window`, and SDL needs the headers of the system's window libraries; on Ubuntu and Debian:
+
+```bash
+sudo apt-get install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+    libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev
+```
 
 ## Talking to it by hand
 

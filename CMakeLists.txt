@@ -6,6 +6,7 @@ project(glbsketch-viewer
     LANGUAGES C CXX)
 
 option(GLBSKETCH_VIEWER_TESTS "Build the tests" ON)
+option(GLBSKETCH_VIEWER_WINDOW "Build the window, for those who develop glbsketch" OFF)
 option(GLBSKETCH_VIEWER_WERROR "Warnings are errors" ON)
 
 # One file to be copied anywhere: a client starts it without the compiler's folder on PATH.
@@ -49,6 +50,7 @@ add_library(viewer STATIC
     src/arguments.cpp src/arguments.hpp
     src/mcp_server.cpp src/mcp_server.hpp
     src/picture.cpp src/picture.hpp
+    src/scene_file.cpp src/scene_file.hpp
     src/scene_tools.cpp src/scene_tools.hpp
     src/tool.hpp)
 target_include_directories(viewer PUBLIC src)
@@ -59,6 +61,10 @@ set_target_properties(viewer PROPERTIES CXX_EXTENSIONS OFF)
 add_executable(glbsketch-viewer src/main.cpp)
 target_compile_definitions(glbsketch-viewer PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(glbsketch-viewer PRIVATE viewer viewer_warnings)
+
+if(GLBSKETCH_VIEWER_WINDOW)
+    include(cmake/window.cmake)
+endif()
 
 # What is released: cmake --install BUILD --component program. The licences are of what is built into the program.
 install(TARGETS glbsketch-viewer RUNTIME DESTINATION . COMPONENT program)

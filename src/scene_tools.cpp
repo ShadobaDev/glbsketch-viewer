@@ -14,6 +14,7 @@
 
 #include "arguments.hpp"
 #include "picture.hpp"
+#include "scene_file.hpp"
 
 #include <glbsketch/check.hpp>
 #include <glbsketch/drawing.hpp>
@@ -24,9 +25,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <map>
 #include <numbers>
@@ -35,7 +34,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -121,22 +119,7 @@ Scene sceneOf(Arguments& given)
     const auto name = given.words("file");
     if (!name)
         throw std::invalid_argument("file is missing: the path of a GLB file.");
-    const std::filesystem::path path(std::u8string(name->begin(), name->end()));
-    std::error_code             failed;
-    if (!std::filesystem::is_regular_file(path, failed)) // a pipe would be waited on for ever
-        throw std::runtime_error("There is no file " + *name + ". Give its whole path.");
-    const auto size = std::filesystem::file_size(path, failed);
-    if (!failed && size > Limits{}.bytes)
-        throw std::runtime_error(std::format("{} is larger than {} MB.", *name, Limits{}.bytes >> 20));
-    std::ifstream     file(path, std::ios::binary);
-    std::vector<char> bytes(failed ? 0 : static_cast<std::size_t>(size));
-    if (failed || !file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
-        throw std::runtime_error("Could not read " + *name + ". If it is being written, try again.");
-    try {
-        return Scene::read(std::as_bytes(std::span(bytes)));
-    } catch (const SceneError& e) {
-        throw std::runtime_error(*name + ": " + e.what() + " If it is being written, try again.");
-    }
+    return readScene(*name);
 }
 
 struct Size {

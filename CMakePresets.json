@@ -51,6 +51,12 @@
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
       }
+    },
+    {
+      "name": "linux-window",
+      "displayName": "Linux · GCC, with the window; it needs the system's C library",
+      "inherits": "linux-gcc",
+      "cacheVariables": { "GLBSKETCH_VIEWER_WINDOW": "ON", "CMAKE_EXE_LINKER_FLAGS": "-static-libgcc -static-libstdc++" }
     }
   ],
 
@@ -58,7 +64,8 @@
     { "name": "msvc",       "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
     { "name": "mingw",      "configurePreset": "mingw" },
     { "name": "linux-gcc",  "configurePreset": "linux-gcc" },
-    { "name": "linux-asan", "configurePreset": "linux-asan" }
+    { "name": "linux-asan", "configurePreset": "linux-asan" },
+    { "name": "linux-window", "configurePreset": "linux-window" }
   ],
 
   "testPresets": [
@@ -66,6 +73,7 @@
     { "name": "msvc",       "inherits": "base", "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
     { "name": "mingw",      "inherits": "base", "configurePreset": "mingw" },
     { "name": "linux-gcc",  "inherits": "base", "configurePreset": "linux-gcc" },
-    { "name": "linux-asan", "inherits": "base", "configurePreset": "linux-asan" }
+    { "name": "linux-asan", "inherits": "base", "configurePreset": "linux-asan" },
+    { "name": "linux-window", "inherits": "base", "configurePreset": "linux-window" }
   ]
 }
