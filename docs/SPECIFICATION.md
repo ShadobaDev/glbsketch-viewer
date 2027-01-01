@@ -21,6 +21,8 @@ Anything else tells what can be said on stderr and ends with 2.
 
 ## The tools
 
+What an assistant is told of them, word for word, with every argument, is in one file, [mcp/tools.json](../mcp/tools.json). It is built into the program.
+
 Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its things and their versions are named, and how it is drawn is
 [glbsketch's specification](https://github.com/ShadobaDev/glbsketch/blob/main/docs/SPECIFICATION.md).
 
@@ -61,7 +63,7 @@ screen, and how long the drawing took. A scene or a plug-in is opened by choosin
 shots it is told to keep and, while a plug-in is loaded, a copy of it.
 
 - **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times and tells the best, the median and the worst.
-  Which glbsketch and compiler it is stands beside them, with a warning when it is not a `Release` build.
+  Which glbsketch and compiler it is is told beside them, with a warning when it is not a `Release` build.
 - **Where the time goes:** looking (what each ray meets, and the light and the occlusion there), finding the lines, and gathering the pixels. *Measure* also draws the picture without shade and without
   occlusion, in turns with the whole, and tells what each costs; of the small work the two share it tells nothing.
 - **The inside of a drawing can be seen:** how far each pixel is, which way the surface there faces, and the lines that were found and taken away, red with a stray ray and blue for being too near to a
@@ -74,9 +76,9 @@ shots it is told to keep and, while a plug-in is loaded, a copy of it.
   button goes round it, and with Shift slides along the picture.
 - **While the camera moves** the picture is drawn without shade and occlusion, but for the one looked at alone, and as coarsely as it takes to keep up; once it stands it is drawn whole. *Draw whole while moving* shows the real cost.
 - **What is under the pointer** is told with its distance. A click of the right button on it, there or in the list, hides it, lets it shine, tells it apart or chooses its version.
-- **Versions of glbsketch are compared** side by side: the one built in, and any number of plug-ins. Two are chosen, and one, the other or their difference is shown, red where the
-  second has more and blue where less, however little; for every version it is told how many pixels differ from the first's and by how much at most.
-  They draw one after another and in turns, never at once.
+- **Versions of glbsketch are compared** in a strip below the picture, a row for each: the one built in, and any number of plug-ins. Two are chosen, A and B, and A, B or their difference is shown, red where
+  B has more and blue where less, however little. Of every version it is told how much longer it takes than A, its time as a bar on a scale all share, and how many pixels differ from A's and by how
+  much at most. What was not measured, but drawn once, is marked as uncertain. They draw one after another and in turns, never at once.
 - **A plug-in built again** is loaded again, and the camera stays.
 - **Shots are kept** beside the scene, in its file's name with `.shots.json` after it: the camera, the light, what is hidden, the versions and the drawing's options.
 - **The file is followed:** written again, it is read again once the writing is done, and the camera, what is hidden and the versions stay. When it cannot be read, that is told and the last

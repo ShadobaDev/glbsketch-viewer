@@ -50,6 +50,7 @@ claude mcp add --scope user glbsketch-viewer -- /path/to/glbsketch-viewer mcp
 | | |
 |---|---|
 | [SPECIFICATION](docs/SPECIFICATION.md) | what it does and guarantees |
+| [tools.json](mcp/tools.json) | the tools as an assistant is told of them, with every argument |
 | [WINDOW](docs/WINDOW.md) | the window for developing glbsketch |
 | [CHEATSHEET](docs/CHEATSHEET.md) | building and testing it |
 | [CHANGELOG](docs/CHANGELOG.md), [TODO](docs/TODO.md) | what changed, what is planned |

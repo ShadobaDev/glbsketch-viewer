@@ -10,6 +10,7 @@
  * \copyright Copyright (c) 2027 Bartlomiej Mucha <shadobadev@gmail.com>
  */
 
+#include "compare_row.hpp"
 #include "workbench.hpp"
 
 #include <glb_builder.hpp>
@@ -124,6 +125,25 @@ TEST_F(WorkbenchTest, ComparesTheVersionsChosen)
     const auto same = [&](std::size_t at) { return versions.all()[at].differs && versions.all()[at].differs->pixels == 0; };
     ASSERT_TRUE(until([&] { return same(2); }));
     EXPECT_FALSE(versions.all()[1].drawn) << "it is not one of the two";
+
+    auto rows = viewer::rowsOf(versions);
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_TRUE(rows[0].name.ends_with(" (built in)")) << rows[0].name;
+    EXPECT_TRUE(rows[2].name.starts_with(m_folder.path.filename().string() + ": ")) << rows[2].name;
+    EXPECT_FALSE(rows[1].took);
+    EXPECT_FALSE(rows[0].more) << "it is the one the others are held against";
+    ASSERT_TRUE(rows[2].more && rows[2].took && rows[0].took);
+    constexpr double k_near = 1e-9;
+    EXPECT_NEAR(*rows[2].more, *rows[2].took / *rows[0].took - 1, k_near);
+    EXPECT_FALSE(rows[2].measured || rows[2].occlusion);
+
+    constexpr int k_times = 3;
+    m_bench.measure(k_times);
+    ASSERT_TRUE(until([&] { return (rows = viewer::rowsOf(versions))[2].measured; }));
+    EXPECT_TRUE(rows[1].measured) << "all are, not only the two chosen";
+    EXPECT_TRUE(rows[2].occlusion);
+    EXPECT_FALSE(rows[2].shade) << "there is none to leave out";
+    EXPECT_EQ(rows[2].stages.has_value(), versions.all()[2].library->tellsInside());
 
     m_bench.choose(0, 1);
     EXPECT_TRUE(until([&] { return same(1); })) << "chosen, it is drawn, though the first is the one shown";

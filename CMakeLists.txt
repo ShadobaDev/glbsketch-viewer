@@ -53,6 +53,8 @@ add_library(viewer STATIC
     src/scene_file.cpp src/scene_file.hpp
     src/scene_tools.cpp src/scene_tools.hpp
     src/tool.hpp)
+include(cmake/embed.cmake)
+embed(viewer tools_json.hpp k_toolsJson "${CMAKE_CURRENT_SOURCE_DIR}/mcp/tools.json" "mcp/tools.json")
 target_include_directories(viewer PUBLIC src)
 target_compile_features(viewer PUBLIC cxx_std_20)
 target_link_libraries(viewer PUBLIC glbsketch::glbsketch nlohmann_json::nlohmann_json PRIVATE miniz viewer_warnings)

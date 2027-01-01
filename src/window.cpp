@@ -10,6 +10,7 @@
  * \copyright Copyright (c) 2027 Bartlomiej Mucha <shadobadev@gmail.com>
  */
 
+#include "compare_strip.hpp"
 #include "gui.hpp"
 #include "panel.hpp"
 #include "picture_view.hpp"
@@ -22,7 +23,6 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -32,6 +32,7 @@ namespace {
 
 constexpr int   k_width = 1600, k_height = 900; //!< The window's at first, on a screen that enlarges nothing.
 constexpr float k_panel = 340;                  //!< The panel's width, the same way.
+constexpr float k_mostStrip = 0.5f;             //!< Of the window's height, with many versions: it is scrolled then.
 constexpr int   k_rest  = 100;                  //!< Milliseconds between two looks at a window nothing happens in.
 constexpr int   k_awake = 3;                    //!< So many frames are shown after something happened: Dear ImGui answers it in the second.
 
@@ -44,18 +45,20 @@ float scaleOfScreen()
     return scale > 0 ? scale : 1; // not known
 }
 
+#ifdef _WIN32
+constexpr SDL_DialogFileFilter k_plugins{"Plug-ins with a glbsketch", "dll"};
+#else
+constexpr SDL_DialogFileFilter k_plugins{"Plug-ins with a glbsketch", "so"};
+#endif
+constexpr SDL_DialogFileFilter k_scenes{"Scenes (GLB)", "glb"};
+
 /**
- * \brief Lets the user choose a scene or a plug-in, without waiting for it.
+ * \brief Lets the user choose \p what, without waiting for it.
+ * \param what   One of the above: it is read until the answer comes.
  * \param chosen The event that then comes: data1 is the file's name, or data2 what went wrong; both are to be freed with SDL_free().
  */
-void askOfFile(SDL_Window* window, std::uint32_t chosen)
+void askOf(const SDL_DialogFileFilter& what, SDL_Window* window, std::uint32_t chosen)
 {
-#ifdef _WIN32
-    constexpr const char* k_library = "dll";
-#else
-    constexpr const char* k_library = "so";
-#endif
-    static constexpr std::array<SDL_DialogFileFilter, 2> s_filters{{{"Scenes (GLB)", "glb"}, {"Plug-ins with a glbsketch", k_library}}}; // read until the answer comes
     const auto tell = [](void* event, const char* const* files, int) { // maybe on another thread, and after the window is gone
         if (files && !*files)
             return; // nothing was chosen
@@ -65,7 +68,7 @@ void askOfFile(SDL_Window* window, std::uint32_t chosen)
         told.user.data2 = files ? nullptr : SDL_strdup(SDL_GetError());
         SDL_PushEvent(&told);
     };
-    SDL_ShowOpenFileDialog(tell, reinterpret_cast<void*>(static_cast<std::uintptr_t>(chosen)), window, s_filters.data(), static_cast<int>(s_filters.size()), nullptr, false);
+    SDL_ShowOpenFileDialog(tell, reinterpret_cast<void*>(static_cast<std::uintptr_t>(chosen)), window, &what, 1, nullptr, false);
 }
 
 /// The window, with the picture and the panel in it.
@@ -80,7 +83,8 @@ public:
               event.type = ready;
               SDL_PushEvent(&event);
           }),
-          m_picture(m_bench, m_window.get(), m_renderer.get()), m_panel(m_bench, m_picture, m_scale, [this] { askOfFile(m_window.get(), m_chosen); })
+          m_picture(m_bench, m_window.get(), m_renderer.get()), m_strip(m_bench, [this] { askOf(k_plugins, m_window.get(), m_chosen); }),
+          m_panel(m_bench, m_picture, m_strip, m_scale, [this] { askOf(k_scenes, m_window.get(), m_chosen); })
     {
         SDL_SetRenderVSync(m_renderer.get(), 1);
     }
@@ -121,7 +125,7 @@ public:
 private:
     [[nodiscard]] int scaled(int length) const { return static_cast<int>(static_cast<float>(length) * m_scale); }
 
-    /// What askOfFile() tells.
+    /// What askOf() tells.
     void take(const SDL_UserEvent& chosen)
     {
         if (chosen.data1)
@@ -137,11 +141,13 @@ private:
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        const ImGuiIO& io    = ImGui::GetIO();
-        const float    panel = k_panel * m_scale;
+        const ImGuiIO& io = ImGui::GetIO();
+        m_strip.update();
+        const float panel = k_panel * m_scale, wide = std::max(1.0f, io.DisplaySize.x - panel);
+        const float strip = m_strip.isOpen() ? std::min(m_strip.height(), io.DisplaySize.y * k_mostStrip) : 0;
 
         ImGui::SetNextWindowPos({0, 0});
-        ImGui::SetNextWindowSize({std::max(1.0f, io.DisplaySize.x - panel), io.DisplaySize.y});
+        ImGui::SetNextWindowSize({wide, std::max(1.0f, io.DisplaySize.y - strip)});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
         ImGui::Begin("picture", nullptr, k_fixed);
@@ -152,6 +158,14 @@ private:
                 m_awake = k_awake;
         }
         ImGui::End();
+
+        if (m_strip.isOpen()) {
+            ImGui::SetNextWindowPos({0, io.DisplaySize.y - strip});
+            ImGui::SetNextWindowSize({wide, strip});
+            ImGui::Begin("strip", nullptr, k_fixed & ~ImGuiWindowFlags_NoScrollbar);
+            m_strip.show();
+            ImGui::End();
+        }
 
         ImGui::SetNextWindowPos({io.DisplaySize.x - panel, 0});
         ImGui::SetNextWindowSize({panel, io.DisplaySize.y});
@@ -176,6 +190,7 @@ private:
     viewer::Gui                                   m_gui;
     viewer::Workbench                             m_bench;
     viewer::PictureView                           m_picture;
+    viewer::CompareStrip                          m_strip;
     viewer::Panel                                 m_panel;
 
     int    m_awake = k_awake;

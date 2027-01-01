@@ -18,6 +18,8 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include <iterator>
+
 namespace viewer {
 
 namespace {
@@ -33,9 +35,10 @@ Gui::Gui(SDL_Window* window, SDL_Renderer* renderer, float scale)
     ImGui::GetIO().IniFilename = nullptr; // or it would write one where it is started
     ImFontConfig font;
     font.FontDataOwnedByAtlas = false;
-    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(k_font), static_cast<int>(k_fontSize), k_letters, &font); // only read
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(k_font), static_cast<int>(std::size(k_font)), k_letters, &font); // only read
     ImGui::GetStyle().ScaleAllSizes(scale);
     ImGui::GetStyle().FontScaleDpi = scale;
+    ImGui::GetStyle().HoverFlagsForTooltipMouse = ImGuiHoveredFlags_AllowWhenDisabled; // at once: nothing is drawn while the pointer rests
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 }

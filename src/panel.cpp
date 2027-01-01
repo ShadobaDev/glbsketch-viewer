@@ -12,11 +12,7 @@
 
 #include "panel.hpp"
 
-#include "times.hpp"
-
 #include <algorithm>
-#include <filesystem>
-#include <format>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -31,43 +27,7 @@ constexpr int   k_finest = 8;                      //!< Of glbsketch::DrawOption
 constexpr float k_thinnest = 0.5f, k_thickest = 24;
 constexpr float k_leastSquare = 0.05f, k_mostSquare = 10;
 constexpr float k_mostYaw = 180, k_mostHeight = 90; //!< Of the sun, in degrees.
-constexpr int   k_mostTimes = 1000;                //!< One picture is drawn to be measured.
 constexpr float k_leastList = 200;                 //!< The height the list of things has at least: the panel is scrolled then.
-
-/// The median of what \p value has of each of \p all.
-template <typename Value>
-double medianOf(const std::vector<Stages>& all, Value Stages::*value)
-{
-    std::vector<double> took;
-    for (const Stages& one : all)
-        took.push_back(one.*value);
-    return timesOf(std::move(took)).median;
-}
-
-/// Where the time went. The lines are always two: nothing below them jumps.
-void showStages(const Version& version)
-{
-    if (!version.library->tellsInside())
-        ImGui::TextDisabled("does not tell its stages");
-    else if (!version.drawn)
-        ImGui::TextDisabled("looking, lines, pixels");
-    else
-        ImGui::Text("looking %.1f, lines %.1f, pixels %.1f ms", medianOf(version.drawn->stages, &Stages::looking), medianOf(version.drawn->stages, &Stages::lines),
-                    medianOf(version.drawn->stages, &Stages::pixels));
-    std::string costs;
-    const auto  add = [&](const char* name, const std::vector<double>& without) {
-        if (!without.empty())
-            costs += std::format("{}{} {:.1f} ms", costs.empty() ? "" : ", ", name, timesOf(version.drawn->took).median - timesOf(without).median);
-    };
-    if (version.drawn) {
-        add("shade", version.drawn->withoutShade);
-        add("occlusion", version.drawn->withoutOcclusion);
-    }
-    if (costs.empty())
-        ImGui::TextDisabled("Measure tells what shade and occlusion cost");
-    else
-        ImGui::Text("of it %s", costs.c_str());
-}
 
 const char* labelOf(const std::string& version) { return version.empty() ? "(no version)" : version.c_str(); }
 
@@ -78,6 +38,11 @@ void Panel::show()
     const std::string& file = m_bench.reader().file();
     if (ImGui::Button("Open..."))
         m_askOfFile();
+    ImGui::SameLine();
+    if (ImGui::Button("Compare"))
+        m_strip.toggle();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        ImGui::SetTooltip("Times, and other versions of glbsketch: below the picture.");
     if (file.empty())
         ImGui::TextWrapped("Or drop a GLB file here.");
     else
@@ -89,10 +54,6 @@ void Panel::show()
     if (!m_bench.scene())
         return;
     ImGui::Text("%zu things, %zu triangles", m_bench.things().size(), m_bench.scene()->triangleCount());
-    if (std::exchange(m_versions, m_bench.versions().all().size()) < m_bench.versions().all().size())
-        ImGui::SetNextItemOpen(true); // else a plug-in would be loaded and nothing be seen of it
-    if (ImGui::CollapsingHeader("Versions and times"))
-        showTimes();
     if (ImGui::CollapsingHeader("Shots"))
         showShots();
     if (ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
@@ -104,100 +65,6 @@ void Panel::show()
     if (ImGui::CollapsingHeader("Things", ImGuiTreeNodeFlags_DefaultOpen))
         showThings();
     showMenu();
-}
-
-void Panel::showTimes()
-{
-    for (std::size_t i = 0; i < m_bench.versions().all().size(); ++i) {
-        ImGui::PushID(static_cast<int>(i));
-        const bool stays = showVersion(i);
-        ImGui::PopID();
-        if (!stays) {
-            m_bench.remove(i);
-            break;
-        }
-    }
-    if (m_bench.versions().all().size() > 1)
-        chooseView();
-    else
-        ImGui::TextDisabled("Drop a plug-in here to compare it.");
-    ImGui::Text("Coloured in %.1f ms", m_bench.colouredIn());
-    if (ImGui::SmallButton("Measure"))
-        m_bench.measure(m_times);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    if (ImGui::InputInt("times", &m_times))
-        m_times = std::clamp(m_times, 2, k_mostTimes);
-    if (m_bench.isMeasuring()) {
-        ImGui::SameLine();
-        ImGui::TextUnformatted("...");
-    }
-    if (bool is = m_bench.isAlwaysWhole(); ImGui::Checkbox("Draw whole while moving", &is))
-        m_bench.setAlwaysWhole(is);
-}
-
-/// One version: what it is, its times, and what it draws otherwise than the first. \return False when it is to go.
-bool Panel::showVersion(std::size_t at)
-{
-    const VersionList& versions = m_bench.versions();
-    const Version&     version  = versions.all()[at];
-    bool               stays    = true;
-    if (versions.all().size() > 1) {
-        if (ImGui::RadioButton("1", versions.first() == at))
-            m_bench.choose(at, versions.second());
-        ImGui::SameLine();
-        if (ImGui::RadioButton("2", versions.second() == at))
-            m_bench.choose(versions.first(), at);
-        ImGui::SameLine();
-        if (!version.library->isBuiltIn()) {
-            stays = !ImGui::SmallButton("x");
-            ImGui::SameLine();
-            ImGui::TextUnformatted(std::filesystem::path(std::u8string(version.file.begin(), version.file.end())).parent_path().filename().string().c_str());
-        } else {
-            ImGui::TextUnformatted("built in");
-        }
-    }
-    ImGui::TextWrapped("%s", version.library->name().c_str());
-    if (!version.library->measures())
-        ImGui::TextColored({1, 0.6f, 0.2f, 1}, "Not a Release build: its times say little.");
-    if (!version.problem.empty())
-        ImGui::TextWrapped("%s", version.problem.c_str());
-    // The lines are always there: nothing below them jumps.
-    if (version.drawn && version.drawn->took.size() > 1) {
-        const auto [best, median, worst] = timesOf(version.drawn->took);
-        ImGui::Text("best %.1f, median %.1f, worst %.1f ms", best, median, worst);
-    } else if (version.drawn) {
-        ImGui::Text("%d x %d in %.1f ms", version.drawn->drawing.width, version.drawn->drawing.height, version.drawn->took.back());
-    } else {
-        ImGui::TextDisabled(version.scene || m_bench.reader().file().empty() ? "not drawn" : "reading...");
-    }
-    showStages(version);
-    if (at == versions.first())
-        return stays;
-    if (!version.differs)
-        ImGui::TextDisabled("not compared");
-    else if (version.differs->pixels == 0)
-        ImGui::TextUnformatted("the same picture as 1");
-    else
-        ImGui::Text("%zu pixels differ, by up to %d", version.differs->pixels, version.differs->most);
-    return stays;
-}
-
-void Panel::chooseView()
-{
-    constexpr std::array<std::pair<const char*, View>, 3> k_views{{{"Show 1", View::First}, {"2", View::Second}, {"Difference", View::Difference}}};
-    constexpr std::array<ImGuiKey, k_views.size()>        k_keys{ImGuiKey_1, ImGuiKey_2, ImGuiKey_3};
-    for (std::size_t i = 0; i < k_views.size(); ++i) {
-        const auto& [name, view] = k_views[i];
-        if (i > 0)
-            ImGui::SameLine();
-        if (ImGui::RadioButton(name, m_bench.versions().view() == view) || (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(k_keys[i], false)))
-            m_bench.setView(view);
-    }
-    if (m_bench.versions().view() == View::Difference)
-        ImGui::TextWrapped("Red: 2 has more. Blue: less. Keys 1, 2, 3.");
-    else
-        ImGui::TextDisabled("Keys 1, 2, 3.");
 }
 
 /// The places kept beside the scene, for glbsketch-compare and to come back to.
@@ -267,7 +134,7 @@ void Panel::showOptions()
 void Panel::explainInside()
 {
     if (m_bench.versions().view() == View::Difference)
-        ImGui::TextWrapped("This is not compared: show 1 or 2.");
+        ImGui::TextWrapped("This is not compared: show A or B.");
     else if (!m_bench.versions().shown().library->tellsInside())
         ImGui::TextWrapped("This glbsketch does not tell its inside.");
     else if (m_bench.part() == Part::Distance)

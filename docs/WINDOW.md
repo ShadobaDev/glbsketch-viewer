@@ -35,8 +35,9 @@ Export the scene again and it is read again; you stay where you are.
 
 ## Measuring
 
-*Measure*, under *Versions and times*, draws the picture as many times as you say and tells the best, the median and the worst time. It tells too where the time goes, and
-what the shade and the occlusion cost. To compare times of different days, choose a fixed *Size*.
+*Compare* opens a strip below the picture. It tells how long the picture took and where the time went, as a bar: looking, lines, pixels. *Measure* draws the picture as many times as you say;
+the time is then the median, and what the shade and the occlusion cost is told too. Hold the pointer on a number or a bar for more. To compare times of different days, choose a fixed
+*Size*, under *Drawing*.
 
 ## Seeing the inside
 
@@ -59,8 +60,13 @@ cmake -S plugin -B build/plugin-mine -DGLBSKETCH=/path/to/glbsketch   # a folder
 cmake --build build/plugin-mine --config Release
 ```
 
-Each makes a `glbsketch-plugin.dll`, or `.so` on Linux, in its folder; with Visual Studio in `Release` there. Open them as you open a scene, choosing plug-ins in place of scenes in the dialog, drop them on the window, or name them after the scene.
-Mark two with *1* and *2*; the keys 1, 2 and 3 then show the one, the other, and what differs. Build a plug-in again while the window is open, and it is loaded again.
+Each makes a `glbsketch-plugin.dll`, or `.so` on Linux, in its folder; with Visual Studio in `Release` there. Load them with *+ Add a version...* in the strip that *Compare* opens, drop them on the window, or name them after the scene.
+
+Each version is a row. *A* is the one the others are held against, the built-in one at first, and *B* the one loaded last. With more than two, a click on a row makes it B, and a right click can make it A.
+*Show*, or the keys 1, 2 and 3, shows A, B, or what differs: red where B has more, blue where it has less. *Measure* draws with all of them in
+turns, and *Against A* tells how much longer each takes; before that it has a question mark, as one picture alone says little.
+
+Build a plug-in again while the window is open, and it is loaded again.
 
 **A plug-in is a program, and does what it likes with your rights:** load only what you built or trust.
 

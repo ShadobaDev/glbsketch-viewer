@@ -204,7 +204,7 @@ src/
 
 - **Layout:** all of it is in `src/`, namespace `viewer`; a class's files are named after it, with no directory of their own
   while there are so few. Apart from it, `plugin/` has what is built into a plug-in, by other compilers and with other versions of glbsketch: it takes
-  nothing from `src/`.
+  nothing from `src/`. What an assistant is told is in no source file, but in `mcp/tools.json`, which is built in.
 - **Third-party code** is not copied into the repository: CMake downloads it, a published version checked by its hash.
 - **Names of constants** in a source file start with `k_`.
 - **Class-size exceptions:** `Workbench` (17 methods that act, and 18 that only tell) is all of the window that is not on the screen: what can be done with the scene, its shot and

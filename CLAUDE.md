@@ -19,6 +19,7 @@ How to contribute — what a change must include, commit messages, the CHANGELOG
 |---|---|
 | need the contract: what it does, what must not break | `SPECIFICATION.md` |
 | write code | `CODING_STYLE_CPP.md` |
+| change what an assistant is told, or a tool's arguments | `../mcp/tools.json`; a test holds the code against it |
 | change what the window does, or its keys | `WINDOW.md`, for its users |
 | plan work by its semver impact | `TODO.md` |
 | build, test, try an unreleased glbsketch | `CHEATSHEET.md` |

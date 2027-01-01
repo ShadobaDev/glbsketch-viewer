@@ -33,10 +33,11 @@ namespace viewer {
 class McpServer {
 public:
     /**
-     * \param version This program's, told to the client.
-     * \param tools   What it offers, in the order it is told.
+     * \param version      This program's, told to the client.
+     * \param tools        What it offers, in the order it is told.
+     * \param instructions What every assistant is told before it uses them.
      */
-    explicit McpServer(std::string version, std::vector<Tool> tools = {});
+    explicit McpServer(std::string version, std::vector<Tool> tools = {}, std::string instructions = {});
 
     /**
      * \brief Answers one message.
@@ -56,6 +57,7 @@ private:
 
     std::string       m_version;
     std::vector<Tool> m_tools;
+    std::string       m_instructions;
     bool              m_begun = false; //!< A client of the older kind has sent `initialize`.
 };
 

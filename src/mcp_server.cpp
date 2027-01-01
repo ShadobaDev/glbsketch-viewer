@@ -30,14 +30,6 @@ using nlohmann::json;
 
 constexpr const char* k_name = "glbsketch-viewer";
 
-/// What every assistant is told before it uses the tools.
-constexpr const char* k_instructions =
-    "Shows what a 3D scene in a GLB file looks like, to review what has been modelled: shape, proportion, placement. Start with scene for the names and "
-    "sizes, then look. The file is read anew at each call, so export it again and look again. For mistakes, use check, and look at the places it tells: some of what it tells is meant to be so. Wrong sizes and wrong places it does not "
-    "find. Compare the size scene tells of each thing with what such a thing measures in life: a door is about 2 m high, a seat 0.45 m. Places you see in look. Metres and degrees; z is up, x and y lie along the floor, "
-    "as in Blender (a GLB's own x, y, z is x, -z, y here). Pictures are lines, and grey where something is close by: a corner, the floor under a table. There is no light and no shadow. Materials, colours, textures and transparency are never drawn, so say "
-    "nothing of them from a picture.";
-
 constexpr const char* k_perRequest = "2026-07-28"; //!< The version told on every request.
 /// Those a client begins with `initialize`, the newest first.
 constexpr std::array<std::string_view, 2> k_begun{"2025-11-25", "2025-06-18"};
@@ -88,7 +80,10 @@ std::string refused(const json& id, const Refusal& why)
 
 } // namespace
 
-McpServer::McpServer(std::string version, std::vector<Tool> tools) : m_version(std::move(version)), m_tools(std::move(tools)) {}
+McpServer::McpServer(std::string version, std::vector<Tool> tools, std::string instructions)
+    : m_version(std::move(version)), m_tools(std::move(tools)), m_instructions(std::move(instructions))
+{
+}
 
 json McpServer::serverInfo() const
 {
@@ -137,7 +132,7 @@ json McpServer::resultOf(const std::string& method, const json& params)
 
         json result;
         if (method == "server/discover")
-            result = kept({{"supportedVersions", {k_perRequest}}, {"capabilities", capabilities}, {"instructions", k_instructions}});
+            result = kept({{"supportedVersions", {k_perRequest}}, {"capabilities", capabilities}, {"instructions", m_instructions}});
         else if (method == "tools/list")
             result = kept(toolList());
         else if (method == "tools/call")
@@ -153,7 +148,7 @@ json McpServer::resultOf(const std::string& method, const json& params)
         const json asked = params.value("protocolVersion", json());
         const bool known = asked.is_string() && std::ranges::find(k_begun, asked.get<std::string>()) != k_begun.end();
         m_begun          = true;
-        return {{"protocolVersion", known ? asked : json(k_begun.front())}, {"capabilities", capabilities}, {"serverInfo", serverInfo()}, {"instructions", k_instructions}};
+        return {{"protocolVersion", known ? asked : json(k_begun.front())}, {"capabilities", capabilities}, {"serverInfo", serverInfo()}, {"instructions", m_instructions}};
     }
     if (method == "ping")
         return json::object();
