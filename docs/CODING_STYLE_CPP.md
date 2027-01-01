@@ -203,7 +203,8 @@ src/
 # This project
 
 - **Layout:** all of it is in `src/`, namespace `viewer`; a class's files are named after it, with no directory of their own
-  while there are so few.
+  while there are so few. Apart from it, `plugin/` has what is built into a plug-in, by other compilers and with other versions of glbsketch: it takes
+  nothing from `src/`.
 - **Third-party code** is not copied into the repository: CMake downloads it, a published version checked by its hash.
 - **Names of constants** in a source file start with `k_`.
 - **Class-size exceptions:** none.

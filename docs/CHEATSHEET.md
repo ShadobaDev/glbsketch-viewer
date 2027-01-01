@@ -58,6 +58,26 @@ sudo apt-get install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfix
     libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev
 ```
 
+## Comparing versions of glbsketch
+
+A plug-in with one glbsketch in it is built apart from the window, by any compiler: a tag, a branch or a commit of its repository, or a folder.
+
+```bash
+cmake -S plugin -B build/plugin-0.2.0 -DGLBSKETCH=0.2.0
+cmake --build build/plugin-0.2.0 --config Release
+cmake -S plugin -B build/plugin-mine -DGLBSKETCH=../glbsketch     # its changes compiled with each build
+cmake --build build/plugin-mine --config Release
+```
+
+With Visual Studio the library is in the folder's `Release/`. Then, in the window or without it:
+
+```bash
+glbsketch-window scene.glb build/plugin-0.2.0/glbsketch-plugin.dll build/plugin-mine/glbsketch-plugin.dll
+glbsketch-compare scene.glb build/plugin-0.2.0/glbsketch-plugin.dll build/plugin-mine/glbsketch-plugin.dll
+```
+
+While the window is open, building `plugin-mine` again is enough: it is loaded again.
+
 ## Talking to it by hand
 
 ```bash

@@ -56,10 +56,11 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 
 ## The window
 
-`glbsketch-window [file]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
-screen, and how long the drawing took. A file dropped on it is opened. It writes no file and opens no network.
+`glbsketch-window [scene] [plug-in...]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
+screen, and how long the drawing took. A scene or a plug-in dropped on it is opened. It opens no network, and writes only the
+shots it is told to keep and, while a plug-in is loaded, a copy of it.
 
-- **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times, one after another, and tells the best, the median and the worst.
+- **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times and tells the best, the median and the worst.
   Which glbsketch and compiler it is stands beside them, with a warning when it is not a `Release` build.
 - **All of glbsketch's options** can be set, and the lights: the sun, and the things that shine. The picture is as large as the window, or of a fixed size, for times to be compared.
 - **A part of the drawing can be seen alone:** the ink, the shade, the occlusion and the grid as their bytes, the darker the more; whose surface and whose line in a colour for each thing told
@@ -69,12 +70,32 @@ screen, and how long the drawing took. A file dropped on it is opened. It writes
   button goes round it, and with Shift slides along the picture.
 - **While the camera moves** the picture is drawn without shade and occlusion, but for the one looked at alone, and as coarsely as it takes to keep up; once it stands it is drawn whole. *Draw whole while moving* shows the real cost.
 - **What is under the pointer** is told with its distance. A click of the right button on it, there or in the list, hides it, lets it shine, tells it apart or chooses its version.
+- **Versions of glbsketch are compared** side by side: the one built in, and any number of plug-ins. Two are chosen, and one, the other or their difference is shown, red where the
+  second has more and blue where less, however little; for every version it is told how many pixels differ from the first's and by how much at most.
+  They draw one after another and in turns, never at once.
+- **A plug-in built again** is loaded again, and the camera stays.
+- **Shots are kept** beside the scene, in its file's name with `.shots.json` after it: the camera, the light, what is hidden, the versions and the drawing's options.
 - **The file is followed:** written again, it is read again once the writing is done, and the camera, what is hidden and the versions stay. When it cannot be read, that is told and the last
   scene stays.
 - **Drawing and reading** go on beside the window, which does not wait for them, except when it is closed while a file is read.
 - **Nothing is drawn while nothing happens,** so that it takes no time from what is measured.
 
 It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and the program for the assistant has nothing of it. It takes scenes of up to 4 GB and a hundred million triangles.
+
+### Plug-ins
+
+A plug-in is a shared library with one glbsketch in it, built by `plugin/` from any version since 0.2.0, or from a folder.
+
+- **Its edge is plain C** (`plugin/glbsketch_plugin.h`), so each may be made by another compiler. The version built in is reached the same way: none has an advantage.
+- **A part a version does not have** is left out, and not compared.
+- **It is code, and runs with the program's rights.** Only what the user names is loaded; none is looked for.
+- **Each has its own copy of the scene** in memory.
+
+### glbsketch-compare
+
+`glbsketch-compare [--times N] SCENE PLUGIN PLUGIN...` does the same for a command line, without a window: each of the shots kept beside the scene, or ten of glbsketch's own, is drawn by each
+version, N times in turns. It tells the median times and what differs from the first version, which may be the word `built-in`. It ends with 0 when all pictures are the same, 1 when any
+differs, and 2 when something is wrong.
 
 ## The protocol
 

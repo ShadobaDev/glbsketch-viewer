@@ -55,20 +55,25 @@ inline constexpr unsigned char k_font[k_fontSize] = {
 # What of the window the tests can reach.
 add_library(window_parts STATIC
     src/camera_mover.cpp src/camera_mover.hpp
+    src/drawing_difference.cpp src/drawing_difference.hpp
     src/drawing_part.cpp src/drawing_part.hpp
     src/drawing_thread.cpp src/drawing_thread.hpp
     src/file_watch.cpp src/file_watch.hpp
-    src/picture_zoom.cpp src/picture_zoom.hpp)
+    src/library.cpp src/library.hpp
+    src/picture_zoom.cpp src/picture_zoom.hpp
+    src/shot_list.cpp src/shot_list.hpp
+    src/times.hpp)
+if(FETCHCONTENT_SOURCE_DIR_GLBSKETCH)
+    set(glbsketch_is_folder TRUE)
+endif()
+include(plugin/plugin.cmake)
+glbsketch_plugin_in(window_parts) # the version built in is reached as the loaded ones are
 find_package(Threads REQUIRED)
 target_link_libraries(window_parts PUBLIC viewer imgui Threads::Threads PRIVATE viewer_warnings)
 
 add_executable(glbsketch-window WIN32 src/window.cpp)
 target_include_directories(glbsketch-window SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/font")
 target_link_libraries(glbsketch-window PRIVATE window_parts viewer_warnings)
-get_directory_property(glbsketch_version DIRECTORY "${glbsketch_SOURCE_DIR}" DEFINITION PROJECT_VERSION)
-if(FETCHCONTENT_SOURCE_DIR_GLBSKETCH)
-    string(APPEND glbsketch_version " of a folder") # it may have changes that no version has
-endif()
-target_compile_definitions(glbsketch-window PRIVATE
-    GLBSKETCH_BUILD="glbsketch ${glbsketch_version}, ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, $<CONFIG>"
-    $<$<CONFIG:Release>:GLBSKETCH_MEASURES>)
+
+add_executable(glbsketch-compare src/compare.cpp)
+target_link_libraries(glbsketch-compare PRIVATE window_parts viewer_warnings)

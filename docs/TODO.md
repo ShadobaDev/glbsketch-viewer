@@ -19,5 +19,5 @@ work happens in.
 
 ## PATCH — additions
 
-- **A window for developing glbsketch** (`glbsketch-window`, begun: one walks about in a scene with it, and measures its drawing). To
-  compare versions of glbsketch, each loaded as a shared library, in one picture. Released for Windows and Linux in a package of its own, beside the assistant's tool.
+- **A window for developing glbsketch** (`glbsketch-window`, begun: it draws, measures, and compares versions). To tell what each
+  stage of a drawing costs and show what the line finder saw, once glbsketch tells it. Released for Windows and Linux in a package of its own, beside the assistant's tool.

@@ -11,12 +11,16 @@
  */
 
 #include "camera_mover.hpp"
+#include "drawing_difference.hpp"
 #include "drawing_part.hpp"
 #include "drawing_thread.hpp"
 #include "file_watch.hpp"
 #include "font.hpp"
+#include "library.hpp"
 #include "picture_zoom.hpp"
 #include "scene_file.hpp"
+#include "shot_list.hpp"
+#include "times.hpp"
 
 #include <glbsketch/drawing.hpp>
 #include <glbsketch/shot.hpp>
@@ -34,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <future>
 #include <memory>
@@ -75,12 +80,6 @@ constexpr float k_mostYaw = 180, k_mostHeight = 90; //!< Of the sun, in degrees.
 constexpr int   k_mostTimes = 1000;                //!< One picture is drawn to be measured.
 constexpr float k_leastList = 200;                 //!< The height the list of things has at least: the panel is scrolled then.
 
-#ifdef GLBSKETCH_MEASURES
-constexpr bool k_measures = true;
-#else
-constexpr bool k_measures = false; //!< Built so that the times say little.
-#endif
-
 /// The sizes a picture can have whatever the window's is, so that times can be compared. The first is the window's.
 struct Size {
     const char* name;
@@ -119,7 +118,7 @@ struct Gui {
     {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
-        ImGui::GetIO().IniFilename = nullptr; // it writes no file
+        ImGui::GetIO().IniFilename = nullptr; // or it would write one where it is started
         ImFontConfig font;
         font.FontDataOwnedByAtlas = false;
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(viewer::k_font), static_cast<int>(viewer::k_fontSize), k_letters, &font); // only read
@@ -138,11 +137,57 @@ struct Gui {
     Gui& operator=(const Gui&) = delete;
 };
 
+/// A version of glbsketch, and what it did last.
+struct Version {
+    std::string                                         file; //!< The plug-in's; empty of the one built in.
+    std::shared_ptr<const viewer::Library>              library;
+    std::shared_ptr<const viewer::LibraryScene>         scene;   //!< None until it has read it.
+    std::optional<viewer::FileWatch>                    watch;   //!< Of the plug-in: built again, it is loaded again.
+    std::string                                         problem;
+    std::optional<viewer::DrawingThread::Drawn>         drawn;   //!< Of the last picture, when it had a part in it.
+    std::optional<viewer::Difference>                   differs; //!< From the first one, when both drew the picture whole.
+};
+
 /// A file that was read.
 struct Read {
+    /// As one plug-in read it.
+    struct ByPlugin {
+        std::shared_ptr<const viewer::Library>      library;
+        std::shared_ptr<const viewer::LibraryScene> scene;
+        std::string                                 problem; //!< Why there is no scene.
+    };
+
     std::optional<glbsketch::Scene> scene;
     std::string                     problem; //!< Why there is no scene.
+    std::vector<ByPlugin>           others;
 };
+
+Read readFor(const std::string& file, const std::vector<std::shared_ptr<const viewer::Library>>& plugins)
+{
+    Read out;
+    try {
+        const auto bytes = viewer::readBytes(file, k_limits);
+        out.scene        = viewer::sceneIn(bytes, file, k_limits);
+        for (const auto& library : plugins) {
+            try {
+                out.others.push_back({library, std::make_shared<viewer::LibraryScene>(library, bytes, k_limits), {}});
+            } catch (const std::exception& e) {
+                out.others.push_back({library, nullptr, e.what()});
+            }
+        }
+    } catch (const std::exception& e) {
+        out.problem = e.what();
+    }
+    return out;
+}
+
+bool isPlugin(const std::string& file)
+{
+    return file.ends_with(".dll") || file.ends_with(".so");
+}
+
+/// Which of the two chosen versions is shown.
+enum class View { First, Second, Difference };
 
 /// A thing of the scene with all its versions.
 struct Thing {
@@ -180,20 +225,18 @@ public:
         m_renderer.reset(orThrow(SDL_CreateRenderer(m_window.get(), nullptr)));
         SDL_SetRenderVSync(m_renderer.get(), 1);
         m_gui.emplace(m_window.get(), m_renderer.get(), m_scale);
+        Version builtIn;
+        builtIn.library = viewer::Library::builtIn();
+        m_versions.push_back(std::move(builtIn));
     }
 
-    /// Shows \p file in place of what is shown, once it is read.
+    /// Takes \p file for what it is: a plug-in is loaded, a scene is shown in place of the last once it is read.
     void open(const std::string& file)
     {
-        m_file = file;
-        m_scene.reset();
-        m_picture.reset();
-        m_problem.clear();
-        m_shot = {};
-        m_options.subjects.clear();
-        m_drawing.forget();
-        m_watch.emplace(file);
-        m_toRead = true;
+        if (isPlugin(file))
+            addVersion(file);
+        else
+            openScene(file);
     }
 
     void run()
@@ -223,6 +266,56 @@ public:
     }
 
 private:
+    void openScene(const std::string& file)
+    {
+        m_file = file;
+        m_scene.reset();
+        m_picture.reset();
+        m_problem.clear();
+        m_shot = {};
+        m_options.subjects.clear();
+        m_drawing.forget();
+        for (Version& version : m_versions) {
+            version.scene.reset();
+            version.drawn.reset();
+            version.differs.reset();
+        }
+        m_watch.emplace(file);
+        m_toRead = true;
+    }
+
+    /// Loads the plug-in \p file, or loads it again, and compares it with the first.
+    void addVersion(const std::string& file)
+    {
+        auto at = std::ranges::find(m_versions, file, &Version::file);
+        try {
+            Version made;
+            made.file = file;
+            made.watch.emplace(file);
+            made.library = viewer::Library::load(file);
+            if (at == m_versions.end())
+                at = m_versions.insert(at, std::move(made));
+            else
+                *at = std::move(made);
+            m_second = static_cast<std::size_t>(at - m_versions.begin());
+            m_toRead = m_toRead || !m_file.empty(); // its scene is another's no more than its code is
+        } catch (const std::exception& e) {
+            (at == m_versions.end() ? m_problem : at->problem) = e.what();
+        }
+        m_awake = k_awake;
+    }
+
+    void removeVersion(std::size_t at)
+    {
+        m_versions.erase(m_versions.begin() + static_cast<std::ptrdiff_t>(at));
+        const auto moved = [&](std::size_t chosen) { return chosen == at ? 0 : chosen > at ? chosen - 1 : chosen; };
+        m_first          = moved(m_first);
+        m_second         = moved(m_second);
+        if (m_first == m_second)
+            m_view = View::First;
+        touch();
+    }
+
     /// Begins reading the file when it is to be, and takes what was read.
     void read()
     {
@@ -230,36 +323,59 @@ private:
             m_looked = Clock::now();
             m_toRead = m_watch->changed() || m_toRead;
         }
+        if (Clock::now() - m_lookedAtPlugins > k_look) {
+            m_lookedAtPlugins = Clock::now();
+            for (std::size_t i = 1; i < m_versions.size(); ++i)
+                if (m_versions[i].watch->changed()) {
+                    const std::size_t second = m_second;
+                    addVersion(std::string(m_versions[i].file));
+                    m_second = second; // what is compared stays
+                }
+        }
         if (m_reading.valid() && m_reading.wait_for(0s) == std::future_status::ready) {
             Read got = m_reading.get();
             if (m_readingFile == m_file) { // else another was opened meanwhile
                 m_problem = std::move(got.problem);
                 if (got.scene)
-                    take(*std::move(got.scene));
+                    take(*std::move(got.scene), got.others);
             }
             m_awake = k_awake;
         }
         if (m_toRead && !m_reading.valid()) {
             m_toRead      = false;
             m_readingFile = m_file;
-            m_reading     = std::async(std::launch::async, [file = m_file] {
-                try {
-                    return Read{viewer::readScene(file, k_limits), {}};
-                } catch (const std::exception& e) {
-                    return Read{{}, e.what()};
-                }
-            });
+            std::vector<std::shared_ptr<const viewer::Library>> plugins;
+            for (const Version& version : m_versions)
+                if (!version.library->isBuiltIn())
+                    plugins.push_back(version.library);
+            m_reading = std::async(std::launch::async, readFor, m_file, std::move(plugins));
         }
     }
 
     /// \p scene is shown from now on: from where the last was, when it is the same file written again.
-    void take(glbsketch::Scene scene)
+    void take(glbsketch::Scene scene, const std::vector<Read::ByPlugin>& others)
     {
         const bool isNew = !m_scene;
         m_scene          = std::move(scene);
         m_things         = thingsOf(*m_scene);
-        if (isNew)
+        for (Version& version : m_versions) {
+            const auto read = std::ranges::find(others, version.library, &Read::ByPlugin::library);
+            if (version.library->isBuiltIn()) {
+                version.scene = std::make_shared<viewer::LibraryScene>(*m_scene);
+            } else if (read != others.end()) { // else it was loaded meanwhile, and the file is read once more
+                version.scene   = read->scene;
+                version.problem = read->problem;
+            }
+        }
+        if (isNew) {
             start(glbsketch::Start::Whole);
+            m_shots.clear();
+            try {
+                m_shots = viewer::readShots(viewer::shotFileOf(m_file));
+            } catch (const std::exception& e) {
+                m_problem = e.what();
+            }
+        }
         touch();
     }
 
@@ -274,28 +390,66 @@ private:
         auto picture = m_drawing.take();
         if (!picture)
             return;
-        m_measures = false;
-        if (!picture->problem.empty()) {
-            m_problem = picture->problem;
-            return;
+        m_measures    = false;
+        m_coarse      = picture->coarse;
+        double took   = 0, pixels = 1;
+        for (Version& version : m_versions) {
+            const auto drawn = std::ranges::find(picture->drawn, version.scene, &viewer::DrawingThread::Drawn::scene);
+            version.differs.reset();
+            version.drawn.reset();
+            if (!version.scene || drawn == picture->drawn.end())
+                continue;
+            version.problem = drawn->problem;
+            if (!drawn->problem.empty())
+                continue;
+            took += drawn->took.back();
+            pixels        = static_cast<double>(drawn->drawing.width) * drawn->drawing.height;
+            version.drawn = std::move(*drawn);
         }
-        m_told = *std::move(picture);
-        if (m_told.coarse)
-            m_cost = m_told.took.back() / (static_cast<double>(m_told.drawing.width) * m_told.drawing.height);
+        if (m_coarse && took > 0)
+            m_cost = took / pixels;
+        compare();
         colour();
     }
 
-    /// Shows what of the last drawing is chosen.
-    void colour()
+    /// Counts what each version drew otherwise than the first.
+    void compare()
     {
-        constexpr int     k_bytes = 3;
-        const auto&       drawing = m_told.drawing;
-        const auto        start   = Clock::now();
-        const std::string rgb     = viewer::partOf(drawing, m_part);
-        m_coloured                = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-        if (!m_picture || m_picture->w != drawing.width || m_picture->h != drawing.height)
-            m_picture.reset(orThrow(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, drawing.width, drawing.height)));
-        orThrow(SDL_UpdateTexture(m_picture.get(), nullptr, rgb.data(), drawing.width * k_bytes));
+        const auto& first = m_versions[m_first].drawn;
+        for (Version& version : m_versions)
+            version.differs = !m_coarse && first && version.drawn && &version.drawn != &first ? std::optional(viewer::differenceOf(first->drawing, version.drawn->drawing)) : std::nullopt;
+    }
+
+    /// The drawing that is shown; of the difference, the second's.
+    [[nodiscard]] const glbsketch::Drawing* shownDrawing() const
+    {
+        const auto& drawn = m_versions[m_view == View::First ? m_first : m_second].drawn;
+        return drawn ? &drawn->drawing : nullptr;
+    }
+
+    /// Shows what of the last drawing is chosen. \return False when the version chosen had no part in it.
+    bool colour()
+    {
+        constexpr int                   k_bytes = 3;
+        const glbsketch::Drawing* const drawing = shownDrawing();
+        const auto&                     first   = m_versions[m_first].drawn;
+        if (!drawing || (m_view == View::Difference && !first))
+            return false;
+        const auto        start = Clock::now();
+        const std::string rgb   = m_view == View::Difference ? viewer::differencePicture(first->drawing, *drawing, m_part) : viewer::partOf(*drawing, m_part);
+        m_coloured              = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        if (!m_picture || m_picture->w != drawing->width || m_picture->h != drawing->height)
+            m_picture.reset(orThrow(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, drawing->width, drawing->height)));
+        orThrow(SDL_UpdateTexture(m_picture.get(), nullptr, rgb.data(), drawing->width * k_bytes));
+        return true;
+    }
+
+    /// Another version, or the difference, is to be shown: drawn anew only when it is not there.
+    void show(View view)
+    {
+        m_view = view;
+        if (!colour())
+            touch();
     }
 
     /// The shot is another: it is drawn coarsely for now, as what changed once may change on.
@@ -331,7 +485,13 @@ private:
             options.occlusion  = options.occlusion && m_part == viewer::Part::Occlusion;
         }
         m_measures = m_times > 1;
-        m_drawing.ask({.scene = *m_scene, .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole, .times = m_times});
+        std::vector<std::shared_ptr<const viewer::LibraryScene>> scenes;
+        for (std::size_t i = 0; i < m_versions.size(); ++i) {
+            const bool isShown = (i == m_first && (isWhole || m_view != View::Second)) || (i == m_second && (isWhole || m_view != View::First));
+            if (m_versions[i].scene && (m_measures || isShown))
+                scenes.push_back(m_versions[i].scene);
+        }
+        m_drawing.ask({.scenes = std::move(scenes), .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole, .times = m_times});
         m_times = 1;
     }
 
@@ -396,7 +556,7 @@ private:
         ImDrawList& list = *ImGui::GetWindowDrawList();
         if (m_picture) {
             const ImGuiPlatformIO& backend = ImGui::GetPlatformIO();
-            if (m_zoom.times() > 0 && !m_told.coarse)
+            if (m_zoom.times() > 0 && !m_coarse)
                 list.AddCallback(backend.DrawCallback_SetSamplerNearest, nullptr);
             list.AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(m_picture.get())), shownAt, {shownAt.x + shownSize.x, shownAt.y + shownSize.y});
             list.AddCallback(backend.DrawCallback_SetSamplerLinear, nullptr);
@@ -433,20 +593,28 @@ private:
     [[nodiscard]] std::string underPointer(ImVec2 place) const
     {
         std::string out     = m_under ? std::format("{}, {:.2f} m", nameOf(m_scene->objects()[m_under->object]), m_under->distance) : "nothing";
-        const auto& drawing = m_told.drawing;
-        const int   x = static_cast<int>(std::floor(place.x * static_cast<float>(drawing.width))), y = static_cast<int>(std::floor(place.y * static_cast<float>(drawing.height)));
-        if (m_told.coarse || x < 0 || y < 0 || x >= drawing.width || y >= drawing.height)
+        const glbsketch::Drawing* const drawing = shownDrawing();
+        if (!drawing || m_coarse)
+            return out;
+        const int x = static_cast<int>(std::floor(place.x * static_cast<float>(drawing->width))), y = static_cast<int>(std::floor(place.y * static_cast<float>(drawing->height)));
+        if (x < 0 || y < 0 || x >= drawing->width || y >= drawing->height)
             return out;
         out += std::format("   pixel {}, {}:", x, y);
-        const std::size_t at  = static_cast<std::size_t>(y) * static_cast<std::size_t>(drawing.width) + static_cast<std::size_t>(x);
-        const auto        add = [&](const char* name, const std::vector<std::uint8_t>& part) {
-            if (!part.empty())
-                out += std::format(" {} {}", name, part[at]);
+        const std::size_t               at    = static_cast<std::size_t>(y) * static_cast<std::size_t>(drawing->width) + static_cast<std::size_t>(x);
+        const auto&                     first = m_versions[m_first].drawn;
+        const glbsketch::Drawing* const other = m_view == View::Difference && first ? &first->drawing : nullptr;
+        const auto                      add   = [&](const char* name, std::vector<std::uint8_t> glbsketch::Drawing::*part) {
+            if ((drawing->*part).empty())
+                return;
+            out += std::format(" {} ", name);
+            if (other && !(other->*part).empty() && (other->*part)[at] != (drawing->*part)[at])
+                out += std::format("{}, now ", (other->*part)[at]);
+            out += std::format("{}", (drawing->*part)[at]);
         };
-        add("ink", drawing.ink);
-        add("shade", drawing.shade);
-        add("occlusion", drawing.occlusion);
-        add("grid", drawing.grid);
+        add("ink", &glbsketch::Drawing::ink);
+        add("shade", &glbsketch::Drawing::shade);
+        add("occlusion", &glbsketch::Drawing::occlusion);
+        add("grid", &glbsketch::Drawing::grid);
         if (m_zoom.times() > 0)
             out += std::format("   enlarged {} times", m_zoom.times());
         return out;
@@ -535,8 +703,10 @@ private:
         if (!m_scene)
             return;
         ImGui::Text("%zu things, %zu triangles", m_things.size(), m_scene->triangleCount());
-        if (ImGui::CollapsingHeader("Times", ImGuiTreeNodeFlags_DefaultOpen))
+        if (ImGui::CollapsingHeader("Versions and times", ImGuiTreeNodeFlags_DefaultOpen))
             showTimes();
+        if (ImGui::CollapsingHeader("Shots"))
+            showShots();
         if (ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
             showCamera();
         if (ImGui::CollapsingHeader("Drawing", ImGuiTreeNodeFlags_DefaultOpen))
@@ -550,19 +720,20 @@ private:
 
     void showTimes()
     {
-        ImGui::TextWrapped("%s", GLBSKETCH_BUILD);
-        if (!k_measures)
-            ImGui::TextColored({1, 0.6f, 0.2f, 1}, "Not a Release build: the times say little.");
-        if (m_picture && !m_told.took.empty()) {
-            auto took = m_told.took;
-            std::ranges::sort(took);
-            ImGui::Text("%d x %d in %.1f ms", m_told.drawing.width, m_told.drawing.height, m_told.took.back());
-            if (took.size() > 1)
-                ImGui::Text("of %zu: best %.1f, median %.1f, worst %.1f ms", took.size(), took.front(), took[took.size() / 2], took.back());
-            else
-                ImGui::TextDisabled("drawn once"); // the line is always there: nothing below it jumps
-            ImGui::Text("and coloured in %.1f ms", m_coloured);
+        for (std::size_t i = 0; i < m_versions.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            const bool stays = showVersion(i);
+            ImGui::PopID();
+            if (!stays) {
+                removeVersion(i);
+                break;
+            }
         }
+        if (m_versions.size() > 1)
+            chooseView();
+        else
+            ImGui::TextDisabled("Drop a plug-in here to compare it.");
+        ImGui::Text("Coloured in %.1f ms", m_coloured);
         if (ImGui::SmallButton("Measure")) {
             m_times = m_timesChosen;
             m_toAsk = true;
@@ -577,6 +748,122 @@ private:
         }
         if (ImGui::Checkbox("Draw whole while moving", &m_alwaysWhole))
             touch();
+    }
+
+    /// One version: what it is, its times, and what it draws otherwise than the first. \return False when it is to go.
+    bool showVersion(std::size_t at)
+    {
+        const Version& version = m_versions[at];
+        bool           stays   = true;
+        if (m_versions.size() > 1) {
+            const auto choose = [&](const char* label, std::size_t& chosen) {
+                if (ImGui::RadioButton(label, chosen == at)) {
+                    chosen = at;
+                    if (m_versions[m_first].drawn && m_versions[m_second].drawn)
+                        compare();
+                    show(m_view);
+                }
+                ImGui::SameLine();
+            };
+            choose("1", m_first);
+            choose("2", m_second);
+            if (!version.library->isBuiltIn()) {
+                stays = !ImGui::SmallButton("x");
+                ImGui::SameLine();
+                ImGui::TextUnformatted(std::filesystem::path(std::u8string(version.file.begin(), version.file.end())).parent_path().filename().string().c_str());
+            } else {
+                ImGui::TextUnformatted("built in");
+            }
+        }
+        ImGui::TextWrapped("%s", version.library->name().c_str());
+        if (!version.library->measures())
+            ImGui::TextColored({1, 0.6f, 0.2f, 1}, "Not a Release build: its times say little.");
+        if (!version.problem.empty())
+            ImGui::TextWrapped("%s", version.problem.c_str());
+        // The lines are always there: nothing below them jumps.
+        if (version.drawn && version.drawn->took.size() > 1) {
+            const auto [best, median, worst] = viewer::timesOf(version.drawn->took);
+            ImGui::Text("best %.1f, median %.1f, worst %.1f ms", best, median, worst);
+        } else if (version.drawn) {
+            ImGui::Text("%d x %d in %.1f ms", version.drawn->drawing.width, version.drawn->drawing.height, version.drawn->took.back());
+        } else {
+            ImGui::TextDisabled(version.scene || m_file.empty() ? "not drawn" : "reading...");
+        }
+        if (at == m_first)
+            return stays;
+        if (!version.differs)
+            ImGui::TextDisabled("not compared");
+        else if (version.differs->pixels == 0)
+            ImGui::TextUnformatted("the same picture as 1");
+        else
+            ImGui::Text("%zu pixels differ, by up to %d", version.differs->pixels, version.differs->most);
+        return stays;
+    }
+
+    void chooseView()
+    {
+        constexpr std::array<std::pair<const char*, View>, 3> k_views{{{"Show 1", View::First}, {"2", View::Second}, {"Difference", View::Difference}}};
+        constexpr std::array<ImGuiKey, k_views.size()>        k_keys{ImGuiKey_1, ImGuiKey_2, ImGuiKey_3};
+        for (std::size_t i = 0; i < k_views.size(); ++i) {
+            const auto& [name, view] = k_views[i];
+            if (i > 0)
+                ImGui::SameLine();
+            if (ImGui::RadioButton(name, m_view == view) || (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(k_keys[i], false)))
+                show(view);
+        }
+        if (m_view == View::Difference)
+            ImGui::TextWrapped("Red: 2 has more. Blue: less. Keys 1, 2, 3.");
+        else
+            ImGui::TextDisabled("Keys 1, 2, 3.");
+    }
+
+    /// The places kept beside the scene, for glbsketch-compare and to come back to.
+    void showShots()
+    {
+        std::optional<std::size_t> gone;
+        for (std::size_t i = 0; i < m_shots.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::SmallButton("x"))
+                gone = i;
+            ImGui::SameLine();
+            if (ImGui::Selectable("##go"))
+                go(m_shots[i]);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(m_shots[i].name.c_str());
+            ImGui::PopID();
+        }
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x / 2);
+        ImGui::InputTextWithHint("##name", "name", m_shotName.data(), m_shotName.size());
+        ImGui::SameLine();
+        ImGui::BeginDisabled(m_shotName.front() == 0);
+        const bool keep = ImGui::SmallButton("Keep this shot");
+        ImGui::EndDisabled();
+        if (!keep && !gone)
+            return;
+        if (gone)
+            m_shots.erase(m_shots.begin() + static_cast<std::ptrdiff_t>(*gone));
+        if (keep) {
+            viewer::NamedShot kept{m_shotName.data(), m_shot, m_options};
+            kept.options.width  = static_cast<int>(m_size.x);
+            kept.options.height = static_cast<int>(m_size.y);
+            std::erase_if(m_shots, [&](const viewer::NamedShot& one) { return one.name == kept.name; });
+            m_shots.push_back(std::move(kept));
+            m_shotName.fill(0);
+        }
+        try {
+            viewer::writeShots(viewer::shotFileOf(m_file), m_shots);
+        } catch (const std::exception& e) {
+            m_problem = e.what();
+        }
+    }
+
+    void go(const viewer::NamedShot& to)
+    {
+        m_shot          = to.shot;
+        m_options       = to.options;
+        const auto size = std::ranges::find_if(k_sizes, [&](const Size& one) { return one.width == to.options.width && one.height == to.options.height; });
+        m_sizeChosen    = size == k_sizes.end() ? 0 : static_cast<std::size_t>(size - k_sizes.begin()); // kept in a window of its size, it is the window's again
+        touch();
     }
 
     void showOptions()
@@ -623,7 +910,7 @@ private:
         glbsketch::Light& light = m_shot.light;
         if (!m_options.shade)
             ImGui::TextWrapped("Seen only with Shade.");
-        else if (!m_told.coarse && !m_told.drawing.shade.empty() && !m_told.drawing.lit)
+        else if (const glbsketch::Drawing* const drawing = shownDrawing(); drawing && !m_coarse && !drawing->shade.empty() && !drawing->lit)
             ImGui::TextWrapped("No light reaches anything in the picture: it is drawn without shadow.");
         bool changed = ImGui::Checkbox("Sun", &light.sun);
         if (light.sun) {
@@ -737,13 +1024,22 @@ private:
     std::string                     m_toPick, m_picked; //!< The thing the menu is to be opened for, and the one it is of.
     ImGuiTextFilter                 m_filter;
 
+    // Who draws it.
+    std::vector<Version> m_versions; //!< The one built in first.
+    std::size_t          m_first = 0, m_second = 0;
+    View                 m_view = View::First;
+    Clock::time_point    m_lookedAtPlugins;
+
+    std::vector<viewer::NamedShot> m_shots;
+    std::array<char, 64>           m_shotName{};
+
     // Its drawing.
     int                            m_awake = k_awake;
     bool                           m_moving = false, m_toAsk = false, m_alwaysWhole = false;
     Clock::time_point              m_touched;
     double                         m_cost = k_firstGuess; //!< Milliseconds a pixel took last while moving.
     double                         m_coloured = 0;        //!< Milliseconds.
-    viewer::DrawingThread::Picture m_told;                //!< The last one.
+    bool                           m_coarse = false;      //!< The last one is.
     viewer::Part                   m_part = viewer::Part::All;
     glbsketch::DrawOptions         m_options{.shade = false, .occlusion = true}; //!< But for the size.
     std::size_t                    m_sizeChosen = 0;      //!< Of k_sizes.
@@ -759,8 +1055,8 @@ int main(int count, char** words)
 {
     try {
         Window window;
-        if (count > 1)
-            window.open(words[1]);
+        for (int i = 1; i < count; ++i)
+            window.open(words[i]);
         window.run();
         return 0;
     } catch (const std::exception& e) {

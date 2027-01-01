@@ -13,12 +13,14 @@
 #ifndef GLBSKETCH_VIEWER_DRAWING_THREAD_HPP
 #define GLBSKETCH_VIEWER_DRAWING_THREAD_HPP
 
+#include "library.hpp"
+
 #include <glbsketch/drawing.hpp>
-#include <glbsketch/scene.hpp>
 #include <glbsketch/shot.hpp>
 
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stop_token>
@@ -32,24 +34,32 @@ namespace viewer {
  * \class DrawingThread
  * \brief Draws what was asked for last, beside the thread that asks.
  *
+ * Several versions of glbsketch draw one after another and in turns, never at once: they would take the processor from each other, and a computer that
+ * slows down for a while slows all of them.
+ *
  * Only the last picture asked for matters: one that waits is replaced by it, and one being drawn is given up, unless it is to be finished.
  */
 class DrawingThread {
 public:
     struct Job {
-        glbsketch::Scene       scene;
-        glbsketch::Shot        shot;
-        glbsketch::DrawOptions options;
+        std::vector<std::shared_ptr<const LibraryScene>> scenes; //!< The same scene in each version of glbsketch that is to draw it.
+        glbsketch::Shot                                  shot;
+        glbsketch::DrawOptions                           options;
         /// It is drawn to its end though another is asked for: while the camera moves none would ever be seen otherwise.
         bool finished = false;
         bool coarse   = false; //!< Only told back with the picture.
-        int  times    = 1;     //!< So often it is drawn, to be measured.
+        int  times    = 1;     //!< So often each draws it, to be measured.
+    };
+    /// What one version drew.
+    struct Drawn {
+        std::shared_ptr<const LibraryScene> scene;
+        glbsketch::Drawing                  drawing;
+        std::vector<double>                 took;    //!< Milliseconds of each time it was drawn: glbsketch's work alone.
+        std::string                         problem; //!< Why there is no drawing; empty when there is one.
     };
     struct Picture {
-        glbsketch::Drawing  drawing;
-        bool                coarse = false; //!< \see Job::coarse
-        std::vector<double> took;           //!< Milliseconds of each time it was drawn: glbsketch's work alone.
-        std::string         problem;        //!< Why there is no picture; empty when there is one.
+        std::vector<Drawn> drawn;          //!< In the order of Job::scenes.
+        bool               coarse = false; //!< \see Job::coarse
     };
 
     /// \param ready Called on this thread when take() has something new.

@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <semaphore>
 #include <string>
@@ -72,7 +73,7 @@ protected:
 
     [[nodiscard]] viewer::DrawingThread::Job job(int side, bool finished) const
     {
-        return {*m_scene, m_shot, {.width = side, .height = side, .fineness = side > k_small ? k_slow : 1}, finished};
+        return {{std::make_shared<viewer::LibraryScene>(*m_scene)}, m_shot, {.width = side, .height = side, .fineness = side > k_small ? k_slow : 1}, finished};
     }
 
     static constexpr int  k_small = 32, k_middle = 600, k_large = 2000, k_slow = 8; //!< The large one takes long enough to be given up.
@@ -91,9 +92,9 @@ TEST_F(Drawing, GivesThePictureAskedForLast)
     ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
-    EXPECT_EQ(picture->problem, "");
-    EXPECT_EQ(picture->drawing.width, k_small);
-    EXPECT_EQ(picture->took.size(), 1u);
+    EXPECT_EQ(picture->drawn.at(0).problem, "");
+    EXPECT_EQ(picture->drawn.at(0).drawing.width, k_small);
+    EXPECT_EQ(picture->drawn.at(0).took.size(), 1u);
     EXPECT_FALSE(m_thread.take()) << "it is given once";
 }
 
@@ -104,7 +105,7 @@ TEST_F(Drawing, FinishesAPictureThatIsToBeFinished)
     std::optional<viewer::DrawingThread> thread;
     thread.emplace([&] { // taken at once, or the next could come in its place
         if (const auto picture = thread->take())
-            widths.push_back(picture->drawing.width);
+            widths.push_back(picture->drawn.at(0).drawing.width);
         drawn.release();
     });
     thread->ask(job(k_middle, true));
@@ -123,9 +124,26 @@ TEST_F(Drawing, DrawsAsOftenAsAskedToBeMeasured)
     ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
-    EXPECT_EQ(picture->took.size(), 5u);
-    for (const double took : picture->took)
+    EXPECT_EQ(picture->drawn.at(0).took.size(), 5u);
+    for (const double took : picture->drawn.at(0).took)
         EXPECT_GT(took, 0);
+}
+
+TEST_F(Drawing, DrawsWithEachVersion)
+{
+    auto two = job(k_small, false);
+    two.scenes.push_back(std::make_shared<viewer::LibraryScene>(*m_scene));
+    two.times = 3;
+    m_thread.ask(two);
+    ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
+    const auto picture = m_thread.take();
+    ASSERT_TRUE(picture);
+    ASSERT_EQ(picture->drawn.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_EQ(picture->drawn[i].scene, two.scenes[i]);
+        EXPECT_EQ(picture->drawn[i].took.size(), 3u);
+    }
+    EXPECT_EQ(picture->drawn[0].drawing.ink, picture->drawn[1].drawing.ink);
 }
 
 TEST_F(Drawing, TellsWhyThereIsNoPicture)
@@ -134,7 +152,7 @@ TEST_F(Drawing, TellsWhyThereIsNoPicture)
     ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
-    EXPECT_NE(picture->problem, "");
+    EXPECT_NE(picture->drawn.at(0).problem, "");
 }
 
 TEST(DrawingPart, ShowsItsBytes)

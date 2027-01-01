@@ -75,18 +75,23 @@ std::optional<DrawingThread::Picture> DrawingThread::pictureOf(const Job& job, c
     using Clock = std::chrono::steady_clock;
     Picture out;
     out.coarse = job.coarse;
-    try {
-        for (int i = 0; i < job.times; ++i) {
-            const auto start   = Clock::now();
-            auto       drawing = glbsketch::draw(job.scene, job.shot, job.options, stop);
-            if (!drawing)
-                return std::nullopt;
-            out.took.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
-            out.drawing = *std::move(drawing);
+    for (const auto& scene : job.scenes)
+        out.drawn.push_back({.scene = scene, .drawing = {}, .took = {}, .problem = {}});
+    for (int i = 0; i < job.times; ++i)
+        for (Drawn& one : out.drawn) {
+            if (!one.problem.empty())
+                continue;
+            try {
+                const auto start   = Clock::now();
+                auto       drawing = one.scene->draw(job.shot, job.options, stop);
+                if (!drawing)
+                    return std::nullopt;
+                one.took.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+                one.drawing = *std::move(drawing);
+            } catch (const std::exception& e) { // no memory left, say
+                one.problem = e.what();
+            }
         }
-    } catch (const std::exception& e) { // no memory left, say
-        out.problem = e.what();
-    }
     return out;
 }
 

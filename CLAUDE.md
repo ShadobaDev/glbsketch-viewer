@@ -8,9 +8,10 @@ How to contribute — what a change must include, commit messages, the CHANGELOG
 
 ## Always
 - stdout carries MCP messages and nothing else; anything to be told to a person goes to stderr (`docs/SPECIFICATION.md`, *The protocol*).
-- It writes no file and opens no network.
+- It writes no file and opens no network. (`glbsketch-window` is a program of its own: `docs/SPECIFICATION.md`, *The window*.)
 - Nothing is kept between requests: a client may mix those of several conversations.
 - What draws or reads a scene is changed in glbsketch, not worked round here.
+- Any change of `plugin/glbsketch_plugin.h` changes `GLBSKETCH_PLUGIN_EDGE`, once it is released.
 
 ## Where to look
 

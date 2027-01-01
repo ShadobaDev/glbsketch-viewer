@@ -15,7 +15,10 @@
 
 #include <glbsketch/scene.hpp>
 
+#include <cstddef>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace viewer {
 
@@ -24,6 +27,13 @@ namespace viewer {
  * \throws std::runtime_error when there is none to be read, in a sentence that tells why.
  */
 [[nodiscard]] glbsketch::Scene readScene(const std::string& name, const glbsketch::Limits& limits = {});
+
+/// \name readScene() in two
+/// For one who needs the bytes too. They throw as it does.
+/// \{
+[[nodiscard]] std::vector<std::byte> readBytes(const std::string& name, const glbsketch::Limits& limits = {});
+[[nodiscard]] glbsketch::Scene sceneIn(std::span<const std::byte> bytes, const std::string& name, const glbsketch::Limits& limits = {}); //!< \p name: to tell of.
+/// \}
 
 } // namespace viewer
 
