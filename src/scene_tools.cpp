@@ -63,14 +63,6 @@ constexpr float       k_sameSpot   = 0.001f;                    //!< Two points 
 constexpr float       k_mostStoodBack = 120;                    //!< A wider picture still has the scene in it from as far as this one, in degrees.
 constexpr float       k_airRound   = 1.05f;                     //!< Left round a scene seen whole.
 
-/// What things are filled with when asked for, told by their names.
-struct Paint {
-    const char* name;
-    Colour      colour;
-};
-constexpr std::array<Paint, 12> k_paints{{{"red", {230, 25, 75}}, {"green", {60, 180, 75}}, {"yellow", {255, 225, 25}}, {"blue", {67, 99, 216}}, {"orange", {245, 130, 49}}, {"purple", {145, 30, 180}},
-                                          {"cyan", {66, 212, 244}}, {"magenta", {240, 50, 230}}, {"lime", {191, 239, 69}}, {"pink", {250, 190, 212}}, {"teal", {70, 153, 144}}, {"brown", {154, 99, 36}}}};
-
 /// To the centimetre, with no more digits than it takes.
 std::string number(double v)
 {

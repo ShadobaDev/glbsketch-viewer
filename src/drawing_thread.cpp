@@ -12,8 +12,6 @@
 
 #include "drawing_thread.hpp"
 
-#include "picture.hpp"
-
 #include <chrono>
 #include <exception>
 #include <utility>
@@ -74,20 +72,18 @@ void DrawingThread::work(const std::stop_token& end)
 
 std::optional<DrawingThread::Picture> DrawingThread::pictureOf(const Job& job, const std::stop_token& stop)
 {
-    using Clock       = std::chrono::steady_clock;
-    const auto start  = Clock::now();
-    const auto passed = [start] { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
-    Picture    out;
+    using Clock = std::chrono::steady_clock;
+    Picture out;
     out.coarse = job.coarse;
     try {
-        const auto drawing = glbsketch::draw(job.scene, job.shot, job.options, stop);
-        if (!drawing)
-            return std::nullopt;
-        out.drawn  = passed();
-        out.width  = drawing->width;
-        out.height = drawing->height;
-        out.rgb    = coloured(*drawing);
-        out.whole  = passed();
+        for (int i = 0; i < job.times; ++i) {
+            const auto start   = Clock::now();
+            auto       drawing = glbsketch::draw(job.scene, job.shot, job.options, stop);
+            if (!drawing)
+                return std::nullopt;
+            out.took.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+            out.drawing = *std::move(drawing);
+        }
     } catch (const std::exception& e) { // no memory left, say
         out.problem = e.what();
     }

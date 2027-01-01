@@ -57,12 +57,18 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 ## The window
 
 `glbsketch-window [file]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
-screen, and how long the drawing took: glbsketch's work alone, told apart from the colouring. A file dropped on it is opened. It writes no file and opens no network.
+screen, and how long the drawing took. A file dropped on it is opened. It writes no file and opens no network.
 
+- **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times, one after another, and tells the best, the median and the worst.
+  Which glbsketch and compiler it is stands beside them, with a warning when it is not a `Release` build.
+- **All of glbsketch's options** can be set, and the lights: the sun, and the things that shine. The picture is as large as the window, or of a fixed size, for times to be compared.
+- **A part of the drawing can be seen alone:** the ink, the shade, the occlusion and the grid as their bytes, the darker the more; whose surface and whose line in a colour for each thing told
+  apart. For the pixel under the pointer the bytes are told in numbers.
+- **With Ctrl the picture is meant, not the camera:** the wheel enlarges it up to 32 times round the pointer, pixel by pixel, and dragging slides it.
 - **The camera is moved as in a game:** dragging looks round, W A S D or the arrows walk, E and Q go up and down (so do W and S with Shift), the wheel comes nearer to what is under the pointer. The middle
   button goes round it, and with Shift slides along the picture.
-- **While the camera moves** the picture is drawn without occlusion, and as coarsely as it takes to keep up; once it stands it is drawn whole. *Draw whole while moving* shows the real cost.
-- **What is under the pointer** is told with its distance. A click of the right button hides it or chooses its version; so does the list of things.
+- **While the camera moves** the picture is drawn without shade and occlusion, but for the one looked at alone, and as coarsely as it takes to keep up; once it stands it is drawn whole. *Draw whole while moving* shows the real cost.
+- **What is under the pointer** is told with its distance. A click of the right button on it, there or in the list, hides it, lets it shine, tells it apart or chooses its version.
 - **The file is followed:** written again, it is read again once the writing is done, and the camera, what is hidden and the versions stay. When it cannot be read, that is told and the last
   scene stays.
 - **Drawing and reading** go on beside the window, which does not wait for them, except when it is closed while a file is read.

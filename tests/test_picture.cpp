@@ -73,6 +73,17 @@ TEST(Picture, FillsWithAColourUnderTheRest)
     EXPECT_NEAR(at(10), 209, 1);
 }
 
+TEST(Picture, DarkensWhatIsInShadow)
+{
+    glbsketch::Drawing drawing;
+    drawing.width = 2, drawing.height = 1;
+    drawing.ink           = {0, 0};
+    drawing.shade         = {0, 255};
+    const std::string out = viewer::coloured(drawing);
+    EXPECT_EQ(static_cast<unsigned char>(out[0]), 255);
+    EXPECT_LT(static_cast<unsigned char>(out[3]), 200);
+}
+
 TEST(Picture, ASheetHasThePicturesRowByRow)
 {
     const std::array<std::string, 3> pictures{std::string(6, 'a'), std::string(6, 'b'), std::string(6, 'c')}; // 2 pixels by 1

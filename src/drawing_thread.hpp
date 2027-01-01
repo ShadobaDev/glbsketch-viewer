@@ -24,6 +24,7 @@
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace viewer {
 
@@ -42,14 +43,13 @@ public:
         /// It is drawn to its end though another is asked for: while the camera moves none would ever be seen otherwise.
         bool finished = false;
         bool coarse   = false; //!< Only told back with the picture.
+        int  times    = 1;     //!< So often it is drawn, to be measured.
     };
     struct Picture {
-        int         width = 0, height = 0;
-        bool        coarse = false; //!< \see Job::coarse
-        std::string rgb;        //!< \see coloured
-        double      drawn = 0;  //!< Milliseconds glbsketch took,
-        double      whole = 0;  //!< and with the colouring.
-        std::string problem;    //!< Why there is no picture; empty when there is one.
+        glbsketch::Drawing  drawing;
+        bool                coarse = false; //!< \see Job::coarse
+        std::vector<double> took;           //!< Milliseconds of each time it was drawn: glbsketch's work alone.
+        std::string         problem;        //!< Why there is no picture; empty when there is one.
     };
 
     /// \param ready Called on this thread when take() has something new.

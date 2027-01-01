@@ -10,8 +10,11 @@
  * \copyright Copyright (c) 2027 Bartlomiej Mucha <shadobadev@gmail.com>
  */
 
+#include "drawing_part.hpp"
 #include "drawing_thread.hpp"
 #include "file_watch.hpp"
+#include "picture.hpp"
+#include "picture_zoom.hpp"
 
 #include <glb_builder.hpp>
 #include <glbsketch/shot.hpp>
@@ -69,7 +72,7 @@ protected:
 
     [[nodiscard]] viewer::DrawingThread::Job job(int side, bool finished) const
     {
-        return {*m_scene, m_shot, {.width = side, .height = side, .fineness = side > k_small ? k_slow : 1}, finished, false};
+        return {*m_scene, m_shot, {.width = side, .height = side, .fineness = side > k_small ? k_slow : 1}, finished};
     }
 
     static constexpr int  k_small = 32, k_middle = 600, k_large = 2000, k_slow = 8; //!< The large one takes long enough to be given up.
@@ -89,9 +92,8 @@ TEST_F(Drawing, GivesThePictureAskedForLast)
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
     EXPECT_EQ(picture->problem, "");
-    EXPECT_EQ(picture->width, k_small);
-    EXPECT_EQ(picture->rgb.size(), std::size_t{k_small} * k_small * 3);
-    EXPECT_GE(picture->whole, picture->drawn);
+    EXPECT_EQ(picture->drawing.width, k_small);
+    EXPECT_EQ(picture->took.size(), 1u);
     EXPECT_FALSE(m_thread.take()) << "it is given once";
 }
 
@@ -102,7 +104,7 @@ TEST_F(Drawing, FinishesAPictureThatIsToBeFinished)
     std::optional<viewer::DrawingThread> thread;
     thread.emplace([&] { // taken at once, or the next could come in its place
         if (const auto picture = thread->take())
-            widths.push_back(picture->width);
+            widths.push_back(picture->drawing.width);
         drawn.release();
     });
     thread->ask(job(k_middle, true));
@@ -113,6 +115,19 @@ TEST_F(Drawing, FinishesAPictureThatIsToBeFinished)
     EXPECT_EQ(widths, (std::vector{int{k_middle}, int{k_small}}));
 }
 
+TEST_F(Drawing, DrawsAsOftenAsAskedToBeMeasured)
+{
+    auto measured  = job(k_small, false);
+    measured.times = 5;
+    m_thread.ask(measured);
+    ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
+    const auto picture = m_thread.take();
+    ASSERT_TRUE(picture);
+    EXPECT_EQ(picture->took.size(), 5u);
+    for (const double took : picture->took)
+        EXPECT_GT(took, 0);
+}
+
 TEST_F(Drawing, TellsWhyThereIsNoPicture)
 {
     m_thread.ask(job(0, false));
@@ -120,6 +135,60 @@ TEST_F(Drawing, TellsWhyThereIsNoPicture)
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
     EXPECT_NE(picture->problem, "");
+}
+
+TEST(DrawingPart, ShowsItsBytes)
+{
+    glbsketch::Drawing drawing;
+    drawing.width = 3, drawing.height = 1;
+    drawing.ink    = {0, 100, 255};
+    drawing.seen   = {0, 1, 13}; // the thirteenth has the first's colour again
+    const auto ink = viewer::partOf(drawing, viewer::Part::Ink);
+    EXPECT_EQ(ink, std::string(3, '\xFF') + std::string(3, static_cast<char>(155)) + std::string(3, '\0'));
+    EXPECT_EQ(viewer::partOf(drawing, viewer::Part::Shade), std::string(9, '\xFF')) << "what was not asked for";
+    const auto seen = viewer::partOf(drawing, viewer::Part::Seen);
+    EXPECT_EQ(seen.substr(0, 3), std::string(3, '\xFF'));
+    EXPECT_EQ(static_cast<unsigned char>(seen[3]), static_cast<unsigned char>(viewer::k_paints[0].colour[0]));
+    EXPECT_EQ(seen.substr(3, 3), seen.substr(6, 3));
+    EXPECT_EQ(viewer::partOf(drawing, viewer::Part::All).substr(0, 3), std::string(3, '\xFF'));
+}
+
+TEST(PictureZoom, EnlargesRoundThePointer)
+{
+    constexpr float     k_near = 1; // a place is put on a whole pixel
+    constexpr ImVec2    k_picture{200, 100}, k_corner{10, 20}, k_room{200, 100}, k_at{60, 45};
+    viewer::PictureZoom zoom;
+    const auto          whole = zoom.place(k_picture, k_corner, k_room);
+    EXPECT_NEAR(whole.corner.x, k_corner.x, k_near);
+    EXPECT_NEAR(whole.size.x, k_picture.x, k_near);
+
+    const float there = (k_at.x - whole.corner.x) / whole.size.x;
+    for (int i = 0; i < 3; ++i) {
+        zoom.step(true, k_picture, k_corner, k_room, k_at);
+        const auto place = zoom.place(k_picture, k_corner, k_room);
+        EXPECT_NEAR(place.size.x, k_picture.x * static_cast<float>(zoom.times()), k_near);
+        EXPECT_NEAR(place.corner.x + there * place.size.x, k_at.x, k_near) << zoom.times();
+    }
+    EXPECT_EQ(zoom.times(), 8);
+    const float before = zoom.place(k_picture, k_corner, k_room).corner.x;
+    zoom.slide({-7, 0}, k_picture);
+    EXPECT_NEAR(zoom.place(k_picture, k_corner, k_room).corner.x, before - 7, k_near);
+    for (int i = 0; i < 4; ++i)
+        zoom.step(false, k_picture, k_corner, k_room, k_at);
+    EXPECT_EQ(zoom.times(), 0);
+    EXPECT_NEAR(zoom.place(k_picture, k_corner, k_room).corner.x, k_corner.x, k_near);
+}
+
+TEST(PictureZoom, MakesALargePictureFitAndThenShowsItPixelByPixel)
+{
+    constexpr float     k_near = 1;
+    constexpr ImVec2    k_picture{400, 100}, k_room{200, 200};
+    viewer::PictureZoom zoom;
+    const auto          whole = zoom.place(k_picture, {}, k_room);
+    EXPECT_NEAR(whole.size.x, k_room.x, k_near);
+    EXPECT_NEAR(whole.corner.y, (k_room.y - whole.size.y) / 2, k_near);
+    zoom.step(true, k_picture, {}, k_room, {100, 100});
+    EXPECT_EQ(zoom.times(), 1);
 }
 
 } // namespace

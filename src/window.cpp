@@ -11,9 +11,11 @@
  */
 
 #include "camera_mover.hpp"
+#include "drawing_part.hpp"
 #include "drawing_thread.hpp"
 #include "file_watch.hpp"
 #include "font.hpp"
+#include "picture_zoom.hpp"
 #include "scene_file.hpp"
 
 #include <glbsketch/drawing.hpp>
@@ -38,6 +40,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -64,6 +67,26 @@ constexpr float k_narrowest = 10, k_widest = 120, k_widestBent = 340; //!< What 
 
 /// Larger scenes than an assistant's are drawn here: how glbsketch holds in them is to be seen.
 constexpr glbsketch::Limits k_limits{.bytes = std::size_t{4} << 30, .triangles = 100'000'000};
+
+constexpr int   k_finest = 8;                      //!< Of glbsketch::DrawOptions, as the next three.
+constexpr float k_thinnest = 0.5f, k_thickest = 24;
+constexpr float k_leastSquare = 0.05f, k_mostSquare = 10;
+constexpr float k_mostYaw = 180, k_mostHeight = 90; //!< Of the sun, in degrees.
+constexpr int   k_mostTimes = 1000;                //!< One picture is drawn to be measured.
+constexpr float k_leastList = 200;                 //!< The height the list of things has at least: the panel is scrolled then.
+
+#ifdef GLBSKETCH_MEASURES
+constexpr bool k_measures = true;
+#else
+constexpr bool k_measures = false; //!< Built so that the times say little.
+#endif
+
+/// The sizes a picture can have whatever the window's is, so that times can be compared. The first is the window's.
+struct Size {
+    const char* name;
+    int         width, height;
+};
+constexpr std::array<Size, 6> k_sizes{{{"The window's", 0, 0}, {"1280 x 720", 1280, 720}, {"1600 x 900", 1600, 900}, {"1920 x 1080", 1920, 1080}, {"2560 x 1440", 2560, 1440}, {"3840 x 2160", 3840, 2160}}};
 
 constexpr ImGuiWindowFlags k_fixed = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
 
@@ -167,6 +190,7 @@ public:
         m_picture.reset();
         m_problem.clear();
         m_shot = {};
+        m_options.subjects.clear();
         m_drawing.forget();
         m_watch.emplace(file);
         m_toRead = true;
@@ -241,7 +265,7 @@ private:
 
     void start(glbsketch::Start from)
     {
-        m_shot = glbsketch::startingShot(*m_scene, from, m_room.y > 0 ? m_room.x / m_room.y : 1, m_shot);
+        m_shot = glbsketch::startingShot(*m_scene, from, m_size.y > 0 ? m_size.x / m_size.y : 1, m_shot);
         touch();
     }
 
@@ -250,18 +274,28 @@ private:
         auto picture = m_drawing.take();
         if (!picture)
             return;
+        m_measures = false;
         if (!picture->problem.empty()) {
             m_problem = picture->problem;
             return;
         }
-        constexpr int k_bytes = 3;
-        if (!m_picture || m_picture->w != picture->width || m_picture->h != picture->height)
-            m_picture.reset(orThrow(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, picture->width, picture->height)));
-        orThrow(SDL_UpdateTexture(m_picture.get(), nullptr, picture->rgb.data(), picture->width * k_bytes));
-        picture->rgb.clear();
-        if (picture->coarse)
-            m_cost = picture->whole / (static_cast<double>(picture->width) * picture->height);
         m_told = *std::move(picture);
+        if (m_told.coarse)
+            m_cost = m_told.took.back() / (static_cast<double>(m_told.drawing.width) * m_told.drawing.height);
+        colour();
+    }
+
+    /// Shows what of the last drawing is chosen.
+    void colour()
+    {
+        constexpr int     k_bytes = 3;
+        const auto&       drawing = m_told.drawing;
+        const auto        start   = Clock::now();
+        const std::string rgb     = viewer::partOf(drawing, m_part);
+        m_coloured                = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        if (!m_picture || m_picture->w != drawing.width || m_picture->h != drawing.height)
+            m_picture.reset(orThrow(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, drawing.width, drawing.height)));
+        orThrow(SDL_UpdateTexture(m_picture.get(), nullptr, rgb.data(), drawing.width * k_bytes));
     }
 
     /// The shot is another: it is drawn coarsely for now, as what changed once may change on.
@@ -273,8 +307,8 @@ private:
         m_awake            = k_awake;
     }
 
-    /// Asks for the picture, \p width by \p height of the screen's pixels, when it is not asked for yet.
-    void ask(int width, int height)
+    /// Asks for the picture, when it is not asked for yet.
+    void ask()
     {
         if (m_moving && Clock::now() - m_touched > k_settle) {
             m_moving = false;
@@ -284,15 +318,21 @@ private:
             return;
         m_toAsk            = false;
         const bool isWhole = !m_moving || m_alwaysWhole;
-        glbsketch::DrawOptions options{.width = width, .height = height, .shade = false, .occlusion = isWhole};
+        auto       options = m_options;
+        options.width      = static_cast<int>(m_size.x);
+        options.height     = static_cast<int>(m_size.y);
         if (!isWhole) {
-            const double share = std::sqrt(std::max(k_frame / m_cost, k_leastPixels) / (static_cast<double>(width) * height));
+            const double share = std::sqrt(std::max(k_frame / m_cost, k_leastPixels) / (static_cast<double>(options.width) * options.height));
             const auto   less  = [share](int side) { return std::max(1, static_cast<int>(std::lround(side * std::min(1.0, share)))); };
-            options.width      = less(width);
-            options.height     = less(height);
+            options.width      = less(options.width);
+            options.height     = less(options.height);
             options.fineness   = 1;
+            options.shade      = options.shade && m_part == viewer::Part::Shade; // what is looked at stays, whatever it takes
+            options.occlusion  = options.occlusion && m_part == viewer::Part::Occlusion;
         }
-        m_drawing.ask({.scene = *m_scene, .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole});
+        m_measures = m_times > 1;
+        m_drawing.ask({.scene = *m_scene, .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole, .times = m_times});
+        m_times = 1;
     }
 
     void show()
@@ -315,7 +355,7 @@ private:
 
         ImGui::SetNextWindowPos({io.DisplaySize.x - panel, 0});
         ImGui::SetNextWindowSize({panel, io.DisplaySize.y});
-        ImGui::Begin("panel", nullptr, k_fixed);
+        ImGui::Begin("panel", nullptr, k_fixed & ~ImGuiWindowFlags_NoScrollbar);
         showPanel();
         ImGui::End();
 
@@ -326,38 +366,90 @@ private:
         SDL_RenderPresent(m_renderer.get());
     }
 
-    /// The picture, a pixel of it to a pixel of the screen once the camera stands. \p density: the screen's pixels to a unit of \p room.
+    /// The picture, a pixel of it to a pixel of the screen once the camera stands, or enlarged. \p density: the screen's pixels to a unit of \p room.
     void showPicture(ImVec2 room, ImVec2 density)
     {
-        const int width = static_cast<int>(room.x * density.x), height = static_cast<int>(room.y * density.y);
-        if (width < 1 || height < 1)
+        const Size&  size = k_sizes[m_sizeChosen];
+        const ImVec2 wanted{size.width > 0 ? static_cast<float>(size.width) : std::floor(room.x * density.x), size.height > 0 ? static_cast<float>(size.height) : std::floor(room.y * density.y)};
+        if (wanted.x < 1 || wanted.y < 1)
             return;
-        if (room.x != m_room.x || room.y != m_room.y) {
-            m_room = room;
+        if (wanted.x != m_size.x || wanted.y != m_size.y) {
+            m_size = wanted;
             touch();
         }
-        const ImVec2 corner = ImGui::GetCursorScreenPos(), end{corner.x + room.x, corner.y + room.y};
+        const ImVec2 corner = ImGui::GetCursorScreenPos(), end{corner.x + room.x, corner.y + room.y}, at = ImGui::GetMousePos();
         ImGui::InvisibleButton("shown", room, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
-        const bool over = ImGui::IsItemHovered();
-        if (m_mover.move(*m_scene, m_shot, {.corner = corner, .size = room, .by = m_by, .over = over, .holds = ImGui::IsItemActive()}))
+        const bool over = ImGui::IsItemHovered(), holds = ImGui::IsItemActive();
+        zoom(density, corner, room, over, holds);
+
+        const auto   placed = m_zoom.place(m_size, {corner.x * density.x, corner.y * density.y}, {room.x * density.x, room.y * density.y});
+        const ImVec2 shownAt{placed.corner.x / density.x, placed.corner.y / density.y}, shownSize{placed.size.x / density.x, placed.size.y / density.y};
+        const bool   isFree = !m_slides && !ImGui::GetIO().KeyCtrl; // else the picture is meant, not the camera
+        if (m_mover.move(*m_scene, m_shot, {.corner = shownAt, .size = shownSize, .by = m_by, .over = over && isFree, .holds = holds && !m_slides}))
             touch();
         if (m_mover.walks())
             m_awake = k_awake; // the keys send nothing while they are held
         if (SDL_GetWindowRelativeMouseMode(m_window.get()) != m_mover.looksRound())
             SDL_SetWindowRelativeMouseMode(m_window.get(), m_mover.looksRound());
-        ask(width, height);
+        ask();
 
         ImDrawList& list = *ImGui::GetWindowDrawList();
-        if (m_picture)
-            list.AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(m_picture.get())), corner, end);
-        if (const ImVec2 at = ImGui::GetMousePos(); !m_moving && over && (!m_isUnderKnown || at.x != m_pointer.x || at.y != m_pointer.y)) {
-            m_under        = viewer::seenUnder(*m_scene, m_shot, corner, room, at); // not at every frame: it may go through the whole scene
+        if (m_picture) {
+            const ImGuiPlatformIO& backend = ImGui::GetPlatformIO();
+            if (m_zoom.times() > 0 && !m_told.coarse)
+                list.AddCallback(backend.DrawCallback_SetSamplerNearest, nullptr);
+            list.AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(m_picture.get())), shownAt, {shownAt.x + shownSize.x, shownAt.y + shownSize.y});
+            list.AddCallback(backend.DrawCallback_SetSamplerLinear, nullptr);
+        }
+        if (!m_moving && over && (!m_isUnderKnown || at.x != m_pointer.x || at.y != m_pointer.y)) {
+            m_under        = viewer::seenUnder(*m_scene, m_shot, shownAt, shownSize, at); // not at every frame: it may go through the whole scene
             m_pointer      = at;
             m_isUnderKnown = true;
         }
-        if (m_under && over && !m_moving)
-            tell(list, {corner.x, end.y}, std::format("{}, {:.2f} m", nameOf(m_scene->objects()[m_under->object]), m_under->distance));
-        showMenu();
+        if (over && !m_moving)
+            tell(list, {corner.x, end.y}, underPointer({(at.x - shownAt.x) / shownSize.x, (at.y - shownAt.y) / shownSize.y}));
+        if (m_mover.clicked() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && m_under)
+            m_toPick = m_scene->objects()[m_under->object].name;
+    }
+
+    /// With Ctrl, the wheel enlarges the picture and dragging slides it.
+    void zoom(ImVec2 density, ImVec2 corner, ImVec2 room, bool over, bool holds)
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsItemActivated())
+            m_slides = io.KeyCtrl;
+        m_slides = m_slides && holds;
+        if (m_slides && (m_by.x != 0 || m_by.y != 0)) {
+            m_zoom.slide({m_by.x * density.x, m_by.y * density.y}, m_size);
+            m_isUnderKnown = false;
+        }
+        if (over && io.KeyCtrl && io.MouseWheel != 0) {
+            m_zoom.step(io.MouseWheel > 0, m_size, {corner.x * density.x, corner.y * density.y}, {room.x * density.x, room.y * density.y}, {io.MousePos.x * density.x, io.MousePos.y * density.y});
+            m_isUnderKnown = false;
+        }
+    }
+
+    /// What is at \p place of the picture, 0 to 1: the thing, and how much of each part is on the pixel.
+    [[nodiscard]] std::string underPointer(ImVec2 place) const
+    {
+        std::string out     = m_under ? std::format("{}, {:.2f} m", nameOf(m_scene->objects()[m_under->object]), m_under->distance) : "nothing";
+        const auto& drawing = m_told.drawing;
+        const int   x = static_cast<int>(std::floor(place.x * static_cast<float>(drawing.width))), y = static_cast<int>(std::floor(place.y * static_cast<float>(drawing.height)));
+        if (m_told.coarse || x < 0 || y < 0 || x >= drawing.width || y >= drawing.height)
+            return out;
+        out += std::format("   pixel {}, {}:", x, y);
+        const std::size_t at  = static_cast<std::size_t>(y) * static_cast<std::size_t>(drawing.width) + static_cast<std::size_t>(x);
+        const auto        add = [&](const char* name, const std::vector<std::uint8_t>& part) {
+            if (!part.empty())
+                out += std::format(" {} {}", name, part[at]);
+        };
+        add("ink", drawing.ink);
+        add("shade", drawing.shade);
+        add("occlusion", drawing.occlusion);
+        add("grid", drawing.grid);
+        if (m_zoom.times() > 0)
+            out += std::format("   enlarged {} times", m_zoom.times());
+        return out;
     }
 
     [[nodiscard]] static std::string nameOf(const glbsketch::Object& object)
@@ -374,11 +466,11 @@ private:
         list.AddText({at.x + pad.x, at.y - size.y - pad.y}, IM_COL32_WHITE, text.c_str());
     }
 
-    /// What can be done with a thing of the picture: a click of the right button on it.
+    /// What can be done with a thing: a click of the right button on it, in the picture or in the list.
     void showMenu()
     {
-        if (m_mover.clicked() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && m_under) {
-            m_picked = m_scene->objects()[m_under->object].name;
+        if (!m_toPick.empty()) {
+            m_picked = std::exchange(m_toPick, {});
             ImGui::OpenPopup("thing");
         }
         if (!ImGui::BeginPopup("thing"))
@@ -387,14 +479,31 @@ private:
         if (thing != m_things.end()) {
             ImGui::TextUnformatted(thing->name.c_str());
             ImGui::Separator();
-            if (ImGui::MenuItem("Hide"))
-                hide(thing->name, true);
+            const auto among = [&](std::vector<std::string>& names, const char* label) {
+                const bool is = std::ranges::find(names, thing->name) != names.end();
+                if (ImGui::MenuItem(label, nullptr, is))
+                    put(names, thing->name, !is);
+            };
+            among(m_shot.hidden, "Hidden");
+            among(m_shot.light.sources, "Shines");
+            among(m_options.subjects, "Told apart");
+            if (thing->versions.size() > 1)
+                ImGui::Separator();
             if (thing->versions.size() > 1)
                 for (const std::string& version : thing->versions)
                     if (ImGui::MenuItem(labelOf(version), nullptr, version == versionOf(*thing)))
                         choose(thing->name, version);
         }
         ImGui::EndPopup();
+    }
+
+    /// \p name is among \p names from now on, or is not.
+    void put(std::vector<std::string>& names, const std::string& name, bool is)
+    {
+        std::erase(names, name);
+        if (is)
+            names.push_back(name);
+        touch();
     }
 
     [[nodiscard]] static const char* labelOf(const std::string& version) { return version.empty() ? "(no version)" : version.c_str(); }
@@ -413,14 +522,6 @@ private:
         touch();
     }
 
-    void hide(const std::string& name, bool hidden)
-    {
-        std::erase(m_shot.hidden, name);
-        if (hidden)
-            m_shot.hidden.push_back(name);
-        touch();
-    }
-
     void showPanel()
     {
         if (m_file.empty())
@@ -434,14 +535,104 @@ private:
         if (!m_scene)
             return;
         ImGui::Text("%zu things, %zu triangles", m_things.size(), m_scene->triangleCount());
-        if (m_picture)
-            ImGui::Text("%d x %d: drawn in %.0f ms, coloured in %.0f ms", m_told.width, m_told.height, m_told.drawn, m_told.whole - m_told.drawn);
+        if (ImGui::CollapsingHeader("Times", ImGuiTreeNodeFlags_DefaultOpen))
+            showTimes();
+        if (ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
+            showCamera();
+        if (ImGui::CollapsingHeader("Drawing", ImGuiTreeNodeFlags_DefaultOpen))
+            showOptions();
+        if (ImGui::CollapsingHeader("Light"))
+            showLight();
+        if (ImGui::CollapsingHeader("Things", ImGuiTreeNodeFlags_DefaultOpen))
+            showThings();
+        showMenu();
+    }
+
+    void showTimes()
+    {
+        ImGui::TextWrapped("%s", GLBSKETCH_BUILD);
+        if (!k_measures)
+            ImGui::TextColored({1, 0.6f, 0.2f, 1}, "Not a Release build: the times say little.");
+        if (m_picture && !m_told.took.empty()) {
+            auto took = m_told.took;
+            std::ranges::sort(took);
+            ImGui::Text("%d x %d in %.1f ms", m_told.drawing.width, m_told.drawing.height, m_told.took.back());
+            if (took.size() > 1)
+                ImGui::Text("of %zu: best %.1f, median %.1f, worst %.1f ms", took.size(), took.front(), took[took.size() / 2], took.back());
+            else
+                ImGui::TextDisabled("drawn once"); // the line is always there: nothing below it jumps
+            ImGui::Text("and coloured in %.1f ms", m_coloured);
+        }
+        if (ImGui::SmallButton("Measure")) {
+            m_times = m_timesChosen;
+            m_toAsk = true;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (ImGui::InputInt("times", &m_timesChosen))
+            m_timesChosen = std::clamp(m_timesChosen, 2, k_mostTimes);
+        if (m_measures) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted("...");
+        }
         if (ImGui::Checkbox("Draw whole while moving", &m_alwaysWhole))
             touch();
-        ImGui::SeparatorText("Camera");
-        showCamera();
-        ImGui::SeparatorText("Things");
-        showThings();
+    }
+
+    void showOptions()
+    {
+        constexpr const char* k_parts = "All, coloured\0Ink\0Shade\0Occlusion\0Grid\0Whose surface\0Whose line\0"; // in the order of viewer::Part
+        if (int part = static_cast<int>(m_part); ImGui::Combo("Show", &part, k_parts)) {
+            m_part = static_cast<viewer::Part>(part);
+            // What is chosen to be looked at is drawn.
+            bool* const needed = m_part == viewer::Part::Shade ? &m_options.shade : m_part == viewer::Part::Occlusion ? &m_options.occlusion : m_part == viewer::Part::Grid ? &m_options.grid : nullptr;
+            if (needed && !std::exchange(*needed, true))
+                touch();
+            else if (m_picture)
+                colour();
+        }
+        if ((m_part == viewer::Part::Seen || m_part == viewer::Part::Lined) && m_options.subjects.empty())
+            ImGui::TextWrapped("Choose what is told apart: right click on a thing.");
+        bool changed = ImGui::Checkbox("Shade", &m_options.shade);
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Occlusion", &m_options.occlusion);
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Grid", &m_options.grid);
+        if (m_options.grid)
+            changed |= ImGui::SliderFloat("Square", &m_options.gridEvery, k_leastSquare, k_mostSquare, "%.2f m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::SliderInt("Fineness", &m_options.fineness, 1, k_finest, "%d", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::SliderFloat("Line", &m_options.line, k_thinnest, k_thickest, "%.1f pixels", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+        if (int threads = static_cast<int>(m_options.threads); ImGui::SliderInt("Threads", &threads, 0, m_mostThreads, threads == 0 ? "glbsketch's choice" : "%d", ImGuiSliderFlags_AlwaysClamp)) {
+            m_options.threads = static_cast<unsigned>(threads);
+            changed           = true;
+        }
+        if (ImGui::BeginCombo("Size", k_sizes[m_sizeChosen].name)) {
+            for (std::size_t i = 0; i < k_sizes.size(); ++i)
+                if (ImGui::Selectable(k_sizes[i].name, i == m_sizeChosen)) {
+                    m_sizeChosen = i;
+                    m_zoom.reset();
+                }
+            ImGui::EndCombo();
+        }
+        if (changed)
+            touch();
+    }
+
+    void showLight()
+    {
+        glbsketch::Light& light = m_shot.light;
+        if (!m_options.shade)
+            ImGui::TextWrapped("Seen only with Shade.");
+        else if (!m_told.coarse && !m_told.drawing.shade.empty() && !m_told.drawing.lit)
+            ImGui::TextWrapped("No light reaches anything in the picture: it is drawn without shadow.");
+        bool changed = ImGui::Checkbox("Sun", &light.sun);
+        if (light.sun) {
+            changed |= ImGui::SliderFloat("From", &light.sunYaw, -k_mostYaw, k_mostYaw, "%.0f degrees", ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::SliderFloat("Height", &light.sunHeight, 0, k_mostHeight, "%.0f degrees", ImGuiSliderFlags_AlwaysClamp);
+        }
+        ImGui::TextWrapped("%zu things shine. Right click on one to change it.", light.sources.size());
+        if (changed)
+            touch();
     }
 
     void showCamera()
@@ -471,7 +662,7 @@ private:
 
     void showThings()
     {
-        m_filter.Draw("Find");
+        m_filter.Draw("Find", ImGui::GetContentRegionAvail().x / 2);
         ImGui::SameLine();
         if (ImGui::SmallButton("Show all")) {
             m_shot.hidden.clear();
@@ -481,7 +672,7 @@ private:
         for (const Thing& thing : m_things)
             if (m_filter.PassFilter(thing.name.c_str()))
                 found.push_back(&thing);
-        ImGui::BeginChild("list");
+        ImGui::BeginChild("list", {0, std::max(ImGui::GetContentRegionAvail().y, k_leastList * m_scale)});
         ImGuiListClipper clipper; // a large scene has thousands
         clipper.Begin(static_cast<int>(found.size()), ImGui::GetFrameHeightWithSpacing());
         while (clipper.Step())
@@ -497,9 +688,12 @@ private:
     {
         bool shown = std::ranges::find(m_shot.hidden, thing.name) == m_shot.hidden.end();
         if (ImGui::Checkbox("##shown", &shown))
-            hide(thing.name, !shown);
+            put(m_shot.hidden, thing.name, !shown);
         ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(thing.name.c_str()); // not the box's label: a name may have ## in it
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+            m_toPick = thing.name;
         if (thing.versions.size() < 2)
             return;
         ImGui::SameLine();
@@ -534,11 +728,13 @@ private:
     std::vector<Thing>              m_things;
     glbsketch::Shot                 m_shot;
     viewer::CameraMover             m_mover;
-    ImVec2                          m_by, m_room; //!< How far the mouse went since the last frame; the picture's size.
+    ImVec2                          m_by, m_size; //!< How far the mouse went since the last frame; the whole picture's size in pixels.
+    viewer::PictureZoom             m_zoom;
+    bool                            m_slides = false; //!< The enlarged picture, with the pointer.
     std::optional<glbsketch::Seen>  m_under;      //!< What was under the pointer when it was at m_pointer,
     ImVec2                          m_pointer;
     bool                            m_isUnderKnown = false; //!< and is still: the shot is the same.
-    std::string                     m_picked;     //!< The thing the menu is of.
+    std::string                     m_toPick, m_picked; //!< The thing the menu is to be opened for, and the one it is of.
     ImGuiTextFilter                 m_filter;
 
     // Its drawing.
@@ -546,7 +742,14 @@ private:
     bool                           m_moving = false, m_toAsk = false, m_alwaysWhole = false;
     Clock::time_point              m_touched;
     double                         m_cost = k_firstGuess; //!< Milliseconds a pixel took last while moving.
-    viewer::DrawingThread::Picture m_told;                //!< The last one, but for its pixels.
+    double                         m_coloured = 0;        //!< Milliseconds.
+    viewer::DrawingThread::Picture m_told;                //!< The last one.
+    viewer::Part                   m_part = viewer::Part::All;
+    glbsketch::DrawOptions         m_options{.shade = false, .occlusion = true}; //!< But for the size.
+    std::size_t                    m_sizeChosen = 0;      //!< Of k_sizes.
+    int                            m_mostThreads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    int                            m_timesChosen = 10, m_times = 1; //!< To be measured, and the next picture.
+    bool                           m_measures = false;
     viewer::DrawingThread          m_drawing;             //!< The last: it ends before the rest does.
 };
 

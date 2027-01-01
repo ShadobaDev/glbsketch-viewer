@@ -24,8 +24,16 @@ namespace viewer {
 
 using Colour = std::array<float, 3>; //!< Red, green and blue, 0 to 255.
 
+/// What things are filled with when asked for, told by their names.
+struct Paint {
+    const char* name;
+    Colour      colour;
+};
+inline constexpr std::array<Paint, 12> k_paints{{{"red", {230, 25, 75}}, {"green", {60, 180, 75}}, {"yellow", {255, 225, 25}}, {"blue", {67, 99, 216}}, {"orange", {245, 130, 49}}, {"purple", {145, 30, 180}},
+                                                 {"cyan", {66, 212, 244}}, {"magenta", {240, 50, 230}}, {"lime", {191, 239, 69}}, {"pink", {250, 190, 212}}, {"teal", {70, 153, 144}}, {"brown", {154, 99, 36}}}};
+
 /**
- * \brief The drawing's parts coloured, as RGB row by row: its lines, its grid and its occlusion.
+ * \brief The drawing's parts coloured, as RGB row by row: its lines, its grid, its shadow and its occlusion.
  * \param fills Of the drawing's first subjects, in their order: the paper under them has these colours.
  */
 [[nodiscard]] std::string coloured(const glbsketch::Drawing& drawing, std::span<const Colour> fills = {});
