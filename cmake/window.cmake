@@ -63,6 +63,14 @@ add_executable(glbsketch-window WIN32
     src/panel.cpp src/panel.hpp
     src/picture_view.cpp src/picture_view.hpp
     src/window.cpp)
+# Windows takes the icon from the program's file; elsewhere the window is given it.
+if(WIN32)
+    target_sources(glbsketch-window PRIVATE icons/icon.rc)
+    set_source_files_properties(icons/icon.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon.ico" INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/icons")
+else()
+    embed(glbsketch-window icon.hpp k_icon "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon.png" "icons/icon.png")
+endif()
+
 # The letters are built into the program. ImGui's own font has none past Latin-1, and things may have any names.
 embed(glbsketch-window font.hpp k_font "${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf" "Roboto-Medium.ttf (Apache License 2.0)")
 target_compile_definitions(glbsketch-window PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")

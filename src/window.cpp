@@ -15,6 +15,9 @@
 #include "panel.hpp"
 #include "picture_view.hpp"
 #include "workbench.hpp"
+#ifndef _WIN32
+#include "icon.hpp"
+#endif
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // the words of the command line in UTF-8, on Windows too
@@ -87,6 +90,12 @@ public:
           m_panel(m_bench, m_picture, m_strip, m_scale, [this] { askOf(k_scenes, m_window.get(), m_chosen); })
     {
         SDL_SetRenderVSync(m_renderer.get(), 1);
+#ifndef _WIN32 // there it is the program file's
+        if (SDL_Surface* const icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(viewer::k_icon, sizeof viewer::k_icon), true)) { // without it the window works as well
+            SDL_SetWindowIcon(m_window.get(), icon);
+            SDL_DestroySurface(icon);
+        }
+#endif
     }
 
     void open(const std::string& file) { m_bench.open(file); } //!< A scene or a plug-in.

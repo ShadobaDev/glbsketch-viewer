@@ -59,6 +59,14 @@ sudo apt-get install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfix
     libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev
 ```
 
+## The window's icon
+
+`icons/icon-source.png` is the picture it is made of. Changed, with [ImageMagick](https://imagemagick.org) 7:
+
+```bash
+sh icons/make.sh
+```
+
 ## Comparing versions of glbsketch
 
 A plug-in with one glbsketch in it is built apart from the window, by any compiler: a tag, a branch or a commit of its repository, or a folder.
