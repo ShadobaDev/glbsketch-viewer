@@ -7,7 +7,8 @@ Pushing the tag starts the [`Release`](../.github/workflows/release.yml) workflo
 
 1. a check that the tag equals the `VERSION` in `CMakeLists.txt`, and that `docs/CHANGELOG.md` has a section for it;
 2. a check that the tagged commit is on `main` and that CI passed on it: it waits for that run to end, and fails if the run does;
-3. a GitHub Release with that section as its notes and two packages: `windows-x64.zip` (built with MSVC) and `linux-x64.tar.gz` (static, for any distribution).
+3. a GitHub Release with that section as its notes and four packages, each for `windows-x64` (built with MSVC) and `linux-x64`:
+   `glbsketch-viewer` (on Linux static, for any distribution) and `glbsketch-window` (on Linux for glibc 2.38 or newer).
 
 GitHub keeps the packages of a CI run for 90 days: to release an older commit, re-run its CI run first (**Re-run all jobs**).
 
@@ -34,8 +35,9 @@ git push origin 0.1.0
 
 ## 3. Verify
 
-- **Actions** → the Release run is green, and **Releases** has the version with its notes and both packages.
+- **Actions** → the Release run is green, and **Releases** has the version with its notes and all four packages.
 - The program from the package for your system tells its version with `--version`, and an assistant can use it.
+- The window opens from its package, and its title tells the version.
 
 ## Rollback
 

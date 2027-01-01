@@ -26,6 +26,8 @@ Young: it is before 1.0, and what a tool takes or answers may still change. It h
 Each [release](https://github.com/ShadobaDev/glbsketch-viewer/releases/latest) has it ready to run on Windows and Linux, x64. Unpack it anywhere: it is one file and needs nothing
 installed. It is not signed, so Windows may warn of it when it is started by hand.
 
+The package named `glbsketch-window` is for those who develop glbsketch: [a window](docs/WINDOW.md) that measures and compares its versions. An assistant does not need it.
+
 ## Building it
 
 It needs CMake 3.25 and a C++20 compiler (MSVC 2022, GCC 13); CMake downloads the rest.
@@ -48,6 +50,7 @@ claude mcp add --scope user glbsketch-viewer -- /path/to/glbsketch-viewer mcp
 | | |
 |---|---|
 | [SPECIFICATION](docs/SPECIFICATION.md) | what it does and guarantees |
+| [WINDOW](docs/WINDOW.md) | the window for developing glbsketch |
 | [CHEATSHEET](docs/CHEATSHEET.md) | building and testing it |
 | [CHANGELOG](docs/CHANGELOG.md), [TODO](docs/TODO.md) | what changed, what is planned |
 | [CODING_STYLE_CPP](docs/CODING_STYLE_CPP.md) | how its code is written |
@@ -56,7 +59,7 @@ claude mcp add --scope user glbsketch-viewer -- /path/to/glbsketch-viewer mcp
 
 [GPL-3.0](LICENSE). Built into it, under the MIT licence, are [glbsketch](https://github.com/ShadobaDev/glbsketch) with
 [cgltf](https://github.com/jkuhlmann/cgltf) by Johannes Kuhlmann, [JSON for Modern C++](https://github.com/nlohmann/json) by Niels Lohmann, and
-[miniz](https://github.com/richgel999/miniz) by Rich Geldreich and others.
+[miniz](https://github.com/richgel999/miniz) by Rich Geldreich and others. What the window has besides is in the [specification](docs/SPECIFICATION.md#third-party-code).
 
 ## Contributing
 

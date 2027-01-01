@@ -1,5 +1,6 @@
-# Builds and tests glbsketch-viewer on every supported toolchain, with the window too, and on Linux once more under the sanitizers. The two builds that
-# are released, msvc and linux-gcc, are packed here too: a release takes the packages of this run, so what is published is what was tested.
+# Builds and tests glbsketch-viewer on every supported toolchain, and on Linux once more under the sanitizers. The builds that are released are packed
+# here too, msvc and linux-gcc with the assistant's program, msvc-window and linux-window with the window: a release takes the packages of this run, so
+# what is published is what was tested.
 # Branches run nothing until a pull request is ready for review; each push to it then cancels the run it replaces.
 name: CI
 
@@ -26,11 +27,12 @@ jobs:
       matrix:
         include:
           # windows-2022, not windows-latest: the msvc preset's generator is "Visual Studio 17 2022".
-          - { os: windows-2022,   preset: msvc,      package: windows-x64, options: -DGLBSKETCH_VIEWER_WINDOW=ON }
+          - { os: windows-2022,   preset: msvc,         package: glbsketch-viewer, system: windows-x64, component: program, told-by: glbsketch-viewer, config: RelWithDebInfo }
+          - { os: windows-2022,   preset: msvc-window,  package: glbsketch-window, system: windows-x64, component: window, told-by: glbsketch-compare, config: Release }
           - { os: windows-latest, preset: mingw }
-          - { os: ubuntu-24.04,   preset: linux-gcc, package: linux-x64 }
+          - { os: ubuntu-24.04,   preset: linux-gcc,    package: glbsketch-viewer, system: linux-x64, component: program, told-by: glbsketch-viewer, config: RelWithDebInfo }
           - { os: ubuntu-24.04,   preset: linux-asan }
-          - { os: ubuntu-24.04,   preset: linux-window }
+          - { os: ubuntu-24.04,   preset: linux-window, package: glbsketch-window, system: linux-x64, component: window, told-by: glbsketch-compare, config: Release }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -63,7 +65,7 @@ jobs:
       - name: Configure, build, test
         if: matrix.preset != 'mingw'
         run: |
-          cmake --preset ${{ matrix.preset }} ${{ matrix.options }}
+          cmake --preset ${{ matrix.preset }}
           cmake --build --preset ${{ matrix.preset }}
           ctest --preset ${{ matrix.preset }}
 
@@ -72,16 +74,16 @@ jobs:
         shell: bash
         run: |
           version=$(sed -nE 's/^ +VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt)
-          name=glbsketch-viewer-$version-${{ matrix.package }}
-          cmake --install build/${{ matrix.preset }} --config RelWithDebInfo --component program --strip --prefix "dist/$name"
-          test "$("dist/$name/glbsketch-viewer" --version | tr -d '\r')" = "$version"
+          name=${{ matrix.package }}-$version-${{ matrix.system }}
+          cmake --install build/${{ matrix.preset }} --config ${{ matrix.config }} --component ${{ matrix.component }} --strip --prefix "dist/$name"
+          test "$("dist/$name/${{ matrix.told-by }}" --version | tr -d '\r')" = "$version"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then cmake -E tar cf "$name.zip" --format=zip "$name"; else cmake -E tar czf "$name.tar.gz" "$name"; fi
 
       - if: matrix.package
         uses: actions/upload-artifact@v7
         with:
-          name: package-${{ matrix.package }}
+          name: package-${{ matrix.package }}-${{ matrix.system }}
           path: |
             dist/*.zip
             dist/*.tar.gz

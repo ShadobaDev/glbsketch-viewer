@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(glbsketch-viewer
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "Shows an AI assistant what a 3D scene (GLB) looks like, over MCP"
     LANGUAGES C CXX)
 
@@ -19,8 +19,8 @@ endif()
 # To try a change of glbsketch that is not released: -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=<its folder>
 include(FetchContent)
 FetchContent_Declare(glbsketch
-    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.2.0.zip
-    URL_HASH SHA256=d2c873318cd6511be211df246f9017148dee5e2a03096e535b37d0a1d955c5ef
+    URL      https://github.com/ShadobaDev/glbsketch/archive/refs/tags/0.2.2.zip
+    URL_HASH SHA256=187e4f0b8eec4fbc9bbb67a0c876530bc51c5bd327bc710566ac4b17a2124df2
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM)
 FetchContent_Declare(nlohmann_json
@@ -62,19 +62,25 @@ add_executable(glbsketch-viewer src/main.cpp)
 target_compile_definitions(glbsketch-viewer PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(glbsketch-viewer PRIVATE viewer viewer_warnings)
 
+set(packages program)
 if(GLBSKETCH_VIEWER_WINDOW)
     include(cmake/window.cmake)
+    include(cmake/window_package.cmake)
+    list(APPEND packages window)
 endif()
 
-# What is released: cmake --install BUILD --component program. The licences are of what is built into the program.
+# What is released: cmake --install BUILD --component program, and --component window. The licences are of what is built into each.
 install(TARGETS glbsketch-viewer RUNTIME DESTINATION . COMPONENT program)
-install(FILES LICENSE README.md DESTINATION . COMPONENT program)
+install(FILES README.md DESTINATION . COMPONENT program)
 FetchContent_GetProperties(cgltf SOURCE_DIR cgltf_folder) # glbsketch downloads it
-install(FILES "${glbsketch_SOURCE_DIR}/LICENSE.MIT"     DESTINATION licenses RENAME glbsketch.txt     COMPONENT program)
-install(FILES "${cgltf_folder}/LICENSE"                 DESTINATION licenses RENAME cgltf.txt         COMPONENT program)
-install(FILES "${nlohmann_json_SOURCE_DIR}/LICENSE.MIT" DESTINATION licenses RENAME nlohmann-json.txt COMPONENT program)
-install(FILES "${miniz_SOURCE_DIR}/LICENSE"             DESTINATION licenses RENAME miniz.txt         COMPONENT program)
-if(CMAKE_EXE_LINKER_FLAGS MATCHES "-static" AND EXISTS /usr/share/doc/libc6-dev/copyright)
+foreach(package ${packages})
+    install(FILES LICENSE DESTINATION . COMPONENT ${package})
+    install(FILES "${glbsketch_SOURCE_DIR}/LICENSE.MIT"     DESTINATION licenses RENAME glbsketch.txt     COMPONENT ${package})
+    install(FILES "${cgltf_folder}/LICENSE"                 DESTINATION licenses RENAME cgltf.txt         COMPONENT ${package})
+    install(FILES "${nlohmann_json_SOURCE_DIR}/LICENSE.MIT" DESTINATION licenses RENAME nlohmann-json.txt COMPONENT ${package})
+    install(FILES "${miniz_SOURCE_DIR}/LICENSE"             DESTINATION licenses RENAME miniz.txt         COMPONENT ${package})
+endforeach()
+if(CMAKE_EXE_LINKER_FLAGS MATCHES "-static( |$)" AND EXISTS /usr/share/doc/libc6-dev/copyright)
     install(FILES /usr/share/doc/libc6-dev/copyright DESTINATION licenses RENAME glibc.txt COMPONENT program)
 endif()
 

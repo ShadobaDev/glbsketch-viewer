@@ -19,6 +19,7 @@ How to contribute — what a change must include, commit messages, the CHANGELOG
 |---|---|
 | need the contract: what it does, what must not break | `SPECIFICATION.md` |
 | write code | `CODING_STYLE_CPP.md` |
+| change what the window does, or its keys | `WINDOW.md`, for its users |
 | plan work by its semver impact | `TODO.md` |
 | build, test, try an unreleased glbsketch | `CHEATSHEET.md` |
 | release | `GITHUB-RELEASE.md` |
@@ -26,4 +27,4 @@ How to contribute — what a change must include, commit messages, the CHANGELOG
 
 ## Build and test
 
-Presets `msvc`, `mingw`, `linux-gcc` and `linux-asan`; the commands are in `docs/CHEATSHEET.md`.
+Presets `msvc`, `mingw`, `linux-gcc` and `linux-asan`, and with the window `msvc-window` and `linux-window`; the commands are in `docs/CHEATSHEET.md`.

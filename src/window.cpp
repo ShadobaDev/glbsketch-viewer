@@ -48,7 +48,7 @@ class Window {
 public:
     Window()
         : m_ready(SDL_RegisterEvents(1)), m_scale(scaleOfScreen()),
-          m_window(viewer::orThrow(SDL_CreateWindow("glbsketch-window", scaled(k_width), scaled(k_height), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY))),
+          m_window(viewer::orThrow(SDL_CreateWindow("glbsketch-window " GLBSKETCH_VIEWER_VERSION, scaled(k_width), scaled(k_height), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY))),
           m_renderer(viewer::orThrow(SDL_CreateRenderer(m_window.get(), nullptr))), m_gui(m_window.get(), m_renderer.get(), m_scale),
           m_bench([ready = m_ready] {
               SDL_Event event{};

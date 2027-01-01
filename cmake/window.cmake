@@ -29,6 +29,7 @@ add_library(imgui STATIC # it has no build of its own
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_FONT) # the letters are those below
 target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
 
 # The letters are built into the program. ImGui's own font has none past Latin-1, and things may have any names.
@@ -82,7 +83,9 @@ add_executable(glbsketch-window WIN32
     src/picture_view.cpp src/picture_view.hpp
     src/window.cpp)
 target_include_directories(glbsketch-window SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/font")
+target_compile_definitions(glbsketch-window PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(glbsketch-window PRIVATE window_parts viewer_warnings)
 
 add_executable(glbsketch-compare src/compare.cpp)
+target_compile_definitions(glbsketch-compare PRIVATE GLBSKETCH_VIEWER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(glbsketch-compare PRIVATE window_parts viewer_warnings)

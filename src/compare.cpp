@@ -35,6 +35,7 @@ namespace {
 constexpr const char* k_help = R"(glbsketch-compare: do versions of glbsketch draw a scene the same, and how fast?
 
   glbsketch-compare [--times N] SCENE.glb PLUGIN PLUGIN...
+  glbsketch-compare --version
 
 Each PLUGIN is a library with one glbsketch in it, or the word built-in. All are compared with the first. The shots are those kept beside the
 scene by glbsketch-window, in SCENE.glb.shots.json, or ten of glbsketch's own. Each is drawn N times (5) by each version, in turns.
@@ -101,6 +102,10 @@ int main(int count, char** words)
     try {
         std::vector<std::string> given(words + 1, words + count);
         int                      times = 5;
+        if (given.size() == 1 && given.front() == "--version") {
+            std::cout << GLBSKETCH_VIEWER_VERSION << '\n';
+            return k_same;
+        }
         if (given.size() > 1 && given.front() == "--times") {
             times = numberOf(given[1]);
             given.erase(given.begin(), given.begin() + 2);

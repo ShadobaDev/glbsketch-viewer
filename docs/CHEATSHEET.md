@@ -5,10 +5,11 @@ One preset per toolchain; the same name works for all three commands.
 | Preset | Host | Toolchain |
 |---|---|---|
 | `msvc` | Windows | Visual Studio 2022 (Build Tools are enough) |
+| `msvc-window` | Windows | as `msvc`, with the window, a `Release` build |
 | `mingw` | Windows | MSYS2 GCC + Ninja on PATH: `C:\msys64\ucrt64\bin` or `C:\msys64\mingw64\bin` |
 | `linux-gcc` | Linux / WSL | GCC + Ninja; the program is static, for any distribution |
 | `linux-asan` | Linux / WSL | GCC + AddressSanitizer and UBSan |
-| `linux-window` | Linux / WSL | GCC + Ninja, with the window; it needs the system's C library |
+| `linux-window` | Linux / WSL | GCC + Ninja, with the window, a `Release` build; it needs the system's C library |
 
 ```bash
 cmake --preset mingw
@@ -27,7 +28,7 @@ The program with its licences in a folder; a release has it from `msvc` and from
 cmake --install build/linux-gcc --component program --strip --prefix dist/glbsketch-viewer
 ```
 
-With `msvc`, `--config RelWithDebInfo` too.
+With `msvc`, `--config RelWithDebInfo` too. The window's package is `--component window`, from `msvc-window` (`--config Release`) and from `linux-window`.
 
 ## With a glbsketch that is not released
 
@@ -44,12 +45,12 @@ cmake --preset mingw -DFETCHCONTENT_SOURCE_DIR_GLBSKETCH=../glbsketch
 `glbsketch-window`, for those who develop glbsketch, is built only when asked for; it downloads SDL and Dear ImGui:
 
 ```bash
-cmake --preset msvc -DGLBSKETCH_VIEWER_WINDOW=ON
-cmake --build build/msvc --config Release --target glbsketch-window
-build/msvc/Release/glbsketch-window scene.glb
+cmake --preset msvc-window
+cmake --build --preset msvc-window
+build/msvc-window/Release/glbsketch-window scene.glb
 ```
 
-Times are worth reading in a `Release` build only: with MSVC the preset's own `RelWithDebInfo` inlines less. With `mingw`, configure it with `-DCMAKE_BUILD_TYPE=Release`.
+How it is used is in [WINDOW.md](WINDOW.md). Times are worth reading in a `Release` build only. With `mingw`, configure it with `-DGLBSKETCH_VIEWER_WINDOW=ON -DCMAKE_BUILD_TYPE=Release`.
 
 On Linux the preset is `linux-window`, and SDL needs the headers of the system's window libraries; on Ubuntu and Debian:
 

@@ -30,6 +30,12 @@
       "architecture": { "value": "x64", "strategy": "set" }
     },
     {
+      "name": "msvc-window",
+      "displayName": "Windows · MSVC, with the window; a Release build, as it measures",
+      "inherits": "msvc",
+      "cacheVariables": { "GLBSKETCH_VIEWER_WINDOW": "ON" }
+    },
+    {
       "name": "mingw",
       "displayName": "Windows · MinGW GCC (MSYS2, on PATH)",
       "inherits": "windows",
@@ -54,14 +60,15 @@
     },
     {
       "name": "linux-window",
-      "displayName": "Linux · GCC, with the window; it needs the system's C library",
+      "displayName": "Linux · GCC, with the window; a Release build, as it measures; it needs the system's C library",
       "inherits": "linux-gcc",
-      "cacheVariables": { "GLBSKETCH_VIEWER_WINDOW": "ON", "CMAKE_EXE_LINKER_FLAGS": "-static-libgcc -static-libstdc++" }
+      "cacheVariables": { "GLBSKETCH_VIEWER_WINDOW": "ON", "CMAKE_BUILD_TYPE": "Release", "CMAKE_EXE_LINKER_FLAGS": "-static-libgcc -static-libstdc++" }
     }
   ],
 
   "buildPresets": [
     { "name": "msvc",       "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
+    { "name": "msvc-window", "configurePreset": "msvc-window", "configuration": "Release" },
     { "name": "mingw",      "configurePreset": "mingw" },
     { "name": "linux-gcc",  "configurePreset": "linux-gcc" },
     { "name": "linux-asan", "configurePreset": "linux-asan" },
@@ -71,6 +78,7 @@
   "testPresets": [
     { "name": "base", "hidden": true, "output": { "outputOnFailure": true } },
     { "name": "msvc",       "inherits": "base", "configurePreset": "msvc", "configuration": "RelWithDebInfo" },
+    { "name": "msvc-window", "inherits": "base", "configurePreset": "msvc-window", "configuration": "Release" },
     { "name": "mingw",      "inherits": "base", "configurePreset": "mingw" },
     { "name": "linux-gcc",  "inherits": "base", "configurePreset": "linux-gcc" },
     { "name": "linux-asan", "inherits": "base", "configurePreset": "linux-asan" },

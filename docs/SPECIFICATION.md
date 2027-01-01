@@ -84,11 +84,11 @@ shots it is told to keep and, while a plug-in is loaded, a copy of it.
 - **Drawing and reading** go on beside the window, which does not wait for them, except when it is closed while a file is read.
 - **Nothing is drawn while nothing happens,** so that it takes no time from what is measured.
 
-It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and the program for the assistant has nothing of it. It takes scenes of up to 4 GB and a hundred million triangles.
+It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and is released in a package of its own, a `Release` build: the program for the assistant has nothing of it. It takes scenes of up to 4 GB and a hundred million triangles.
 
 ### Plug-ins
 
-A plug-in is a shared library with one glbsketch in it, built by `plugin/` from any version since 0.2.0, or from a folder.
+A plug-in is a shared library with one glbsketch in it, built by `plugin/` from any version since 0.2.0, or from a folder. The window's package has `plugin/` too, so that what is built from it fits.
 
 - **Its edge is plain C** (`plugin/glbsketch_plugin.h`), so each may be made by another compiler. The version built in is reached the same way: none has an advantage.
 - **A part a version does not have** is left out, and not compared. Its inside is told by a version that has `src/inside.hpp`; glbsketch promises nothing of that file, so the plug-in's source follows it.
@@ -124,7 +124,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 
 | | Version | Licence | For |
 |---|---|---|---|
-| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.2.0 | MIT | reading and drawing scenes |
+| [glbsketch](https://github.com/ShadobaDev/glbsketch) | 0.2.2 | MIT | reading and drawing scenes |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | what glbsketch asks for | MIT | inside glbsketch |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.12.0 | MIT | the messages |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |
@@ -132,5 +132,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.1 | MIT | the window only: what is in its panel |
 | [Roboto](https://fonts.google.com/specimen/Roboto) Medium | what Dear ImGui comes with | Apache-2.0 | the window only: its letters |
 
-On Linux the program also has the [GNU C Library](https://www.gnu.org/software/libc/) in it (LGPL-2.1 or later), that of the system it is built on. The texts of all these licences
+Parts of SDL are by others; their notices, taken from its files, follow its licence in `licenses/sdl.txt`.
+
+On Linux the assistant's program also has the [GNU C Library](https://www.gnu.org/software/libc/) in it (LGPL-2.1 or later), that of the system it is built on. The texts of all these licences
 are released with it, in `licenses`.

@@ -23,7 +23,7 @@ the advisory and release notes unless you prefer to stay anonymous.
 
 ## What is in scope
 
-- Any network connection, or any file written.
+- Any network connection, or any file written. (`glbsketch-window` writes those [told here](docs/WINDOW.md#what-it-writes).)
 - A crash or an endless loop from a message a client sends.
 
 Out of scope: what a client may ask for. The client starts the program, which has the rights of whoever runs that client.
