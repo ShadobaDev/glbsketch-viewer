@@ -57,7 +57,16 @@ Metres and degrees, z up, as in glbsketch and Blender. What a scene is, how its 
 ## The window
 
 `glbsketch-window [file]` is a second program, for those who develop glbsketch; no assistant reaches it. It shows a scene as glbsketch draws it, a pixel of the drawing to a pixel of the
-screen, and how long the drawing took: glbsketch's work alone. A file dropped on it is opened. It writes no file and opens no network.
+screen, and how long the drawing took: glbsketch's work alone, told apart from the colouring. A file dropped on it is opened. It writes no file and opens no network.
+
+- **The camera is moved as in a game:** dragging looks round, W A S D or the arrows walk, E and Q go up and down (so do W and S with Shift), the wheel comes nearer to what is under the pointer. The middle
+  button goes round it, and with Shift slides along the picture.
+- **While the camera moves** the picture is drawn without occlusion, and as coarsely as it takes to keep up; once it stands it is drawn whole. *Draw whole while moving* shows the real cost.
+- **What is under the pointer** is told with its distance. A click of the right button hides it or chooses its version; so does the list of things.
+- **The file is followed:** written again, it is read again once the writing is done, and the camera, what is hidden and the versions stay. When it cannot be read, that is told and the last
+  scene stays.
+- **Drawing and reading** go on beside the window, which does not wait for them, except when it is closed while a file is read.
+- **Nothing is drawn while nothing happens,** so that it takes no time from what is measured.
 
 It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and the program for the assistant has nothing of it. It takes scenes of up to 4 GB and a hundred million triangles.
 
@@ -90,6 +99,7 @@ Downloaded when the program is configured, at a fixed version checked by its has
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | MIT | packing the PNG |
 | [SDL](https://github.com/libsdl-org/SDL) | 3.4.22 | Zlib | the window only: opening it, the mouse and the keys |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.1 | MIT | the window only: what is in its panel |
+| [Roboto](https://fonts.google.com/specimen/Roboto) Medium | what Dear ImGui comes with | Apache-2.0 | the window only: its letters |
 
 On Linux the program also has the [GNU C Library](https://www.gnu.org/software/libc/) in it (LGPL-2.1 or later), that of the system it is built on. The texts of all these licences
 are released with it, in `licenses`.

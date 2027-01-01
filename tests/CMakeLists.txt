@@ -14,6 +14,11 @@ add_executable(viewer-tests test_mcp_server.cpp test_picture.cpp test_scene_tool
 target_include_directories(viewer-tests SYSTEM PRIVATE "${glbsketch_SOURCE_DIR}/tests") # its glb_builder.hpp makes scenes
 target_link_libraries(viewer-tests PRIVATE viewer miniz viewer_warnings GTest::gtest_main)
 
+if(GLBSKETCH_VIEWER_WINDOW)
+    target_sources(viewer-tests PRIVATE test_window.cpp)
+    target_link_libraries(viewer-tests PRIVATE window_parts)
+endif()
+
 include(GoogleTest)
 gtest_discover_tests(viewer-tests DISCOVERY_MODE PRE_TEST)
 
