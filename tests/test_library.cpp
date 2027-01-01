@@ -19,6 +19,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -84,6 +86,44 @@ TEST_F(LibraryTest, DrawsThroughAPlugInWhatGlbsketchDraws)
 
     m_options = {.width = 200, .height = 100, .shade = false};
     expectSame(scene.draw(m_shot, m_options).value(), glbsketch::draw(*m_scene, m_shot, m_options).value());
+}
+
+TEST_F(LibraryTest, TellsTheInsideIfItsGlbsketchDoes)
+{
+    const auto                 loaded = viewer::Library::load(TEST_PLUGIN);
+    const viewer::LibraryScene scene(loaded, m_bytes, {});
+    viewer::DrawingInside      inside;
+    const auto                 drawing = scene.draw(m_shot, m_options, {}, true, inside).value();
+    expectSame(drawing, glbsketch::draw(*m_scene, m_shot, m_options).value());
+    const std::size_t pixels = loaded->tellsInside() ? drawing.ink.size() : 0;
+    EXPECT_EQ(inside.distance.size(), pixels);
+    EXPECT_EQ(inside.facing.size(), pixels);
+    EXPECT_EQ(inside.strays.size(), pixels);
+    EXPECT_EQ(inside.slivers.size(), pixels);
+    EXPECT_EQ(inside.stages.looking > 0 && inside.stages.lines > 0 && inside.stages.pixels > 0, loaded->tellsInside());
+
+    constexpr float k_near = 1e-3f; // metres
+    int             told   = 0;
+    for (std::size_t i = 0; i < pixels; ++i) {
+        const int  x = static_cast<int>(i) % m_options.width, y = static_cast<int>(i) / m_options.width;
+        if (x + 1 == m_options.width || y + 1 == m_options.height) // the next rays are not in the picture, and no line is looked for
+            continue;
+        if (drawing.ink[i] > 0 || inside.strays[i] > 0 || inside.slivers[i] > 0 || !std::isfinite(inside.distance[i]))
+            continue;
+        ++told;
+        const auto gap = scene.gapAt(m_shot, m_options, x, y);
+        ASSERT_TRUE(gap);
+        EXPECT_LE(gap->turn, gap->turnOfLine) << "there is no line at " << x << ", " << y;
+        EXPECT_LE(gap->step, gap->stepOfLine) << "there is no line at " << x << ", " << y;
+        // The ray at the pixel's middle, of two across it, is the second.
+        const auto seen = glbsketch::seenAt(*m_scene, m_shot, 2, (static_cast<float>(x) + 0.75f) / 200, (static_cast<float>(y) + 0.75f) / 100);
+        ASSERT_TRUE(seen);
+        EXPECT_NEAR(inside.distance[i], seen->distance, k_near);
+    }
+    EXPECT_EQ(told > 0, loaded->tellsInside());
+    EXPECT_FALSE(scene.gapAt(m_shot, m_options, 0, 0)) << "the corner, where nothing is";
+    m_options.fineness = 0;
+    EXPECT_FALSE(scene.gapAt(m_shot, m_options, m_options.width / 2, m_options.height / 2)) << "what cannot be drawn";
 }
 
 TEST_F(LibraryTest, LoadsACopyThatGoesWithTheLibrary)

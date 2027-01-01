@@ -58,6 +58,48 @@ std::string inUtf8(const std::filesystem::path& path)
     return {text.begin(), text.end()};
 }
 
+/// A shot and options as a plug-in takes them. They have to stay while it is used: their names are not copied.
+struct GivenJob {
+    GivenJob(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, bool insidePictures)
+        : sources(wordsOf(shot.light.sources, std::identity{})), versionsOf(wordsOf(shot.versions, &glbsketch::Shot::Version::name)),
+          versions(wordsOf(shot.versions, &glbsketch::Shot::Version::version)), hidden(wordsOf(shot.hidden, std::identity{})), subjects(wordsOf(options.subjects, std::identity{}))
+    {
+        const glbsketch::Camera& camera = shot.camera;
+        job = {
+            .at             = {camera.at.x, camera.at.y, camera.at.z},
+            .yaw            = camera.yaw,
+            .pitch          = camera.pitch,
+            .roll           = camera.roll,
+            .width          = camera.width,
+            .lens           = static_cast<std::int32_t>(camera.lens),
+            .keepVerticals  = camera.keepVerticals,
+            .sun            = shot.light.sun,
+            .sunYaw         = shot.light.sunYaw,
+            .sunHeight      = shot.light.sunHeight,
+            .sources        = given(sources),
+            .versionsOf     = given(versionsOf),
+            .versions       = given(versions),
+            .hidden         = given(hidden),
+            .pictureWidth   = options.width,
+            .pictureHeight  = options.height,
+            .fineness       = options.fineness,
+            .shade          = options.shade,
+            .grid           = options.grid,
+            .occlusion      = options.occlusion,
+            .threads        = options.threads,
+            .line           = options.line,
+            .gridEvery      = options.gridEvery,
+            .subjects       = given(subjects),
+            .insidePictures = insidePictures,
+        };
+    }
+    GivenJob(const GivenJob&)            = delete;
+    GivenJob& operator=(const GivenJob&) = delete;
+
+    std::vector<const char*> sources, versionsOf, versions, hidden, subjects;
+    GlbsketchPluginJob       job;
+};
+
 } // namespace
 
 /// A plug-in's copy, while it is loaded.
@@ -123,6 +165,8 @@ std::string Library::name() const { return m_edge->name; }
 
 bool Library::measures() const noexcept { return m_edge->release != 0; }
 
+bool Library::tellsInside() const noexcept { return m_edge->tellsInside != 0; }
+
 LibraryScene::LibraryScene(std::shared_ptr<const Library> library, std::span<const std::byte> glb, const glbsketch::Limits& limits) : m_library(std::move(library))
 {
     std::array<char, k_problem> problem{};
@@ -137,46 +181,30 @@ LibraryScene::~LibraryScene() { m_library->m_edge->dropScene(m_scene); }
 
 std::optional<glbsketch::Drawing> LibraryScene::draw(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, const std::stop_token& stop) const
 {
-    using Version         = glbsketch::Shot::Version;
-    const auto sources    = wordsOf(shot.light.sources, std::identity{});
-    const auto versionsOf = wordsOf(shot.versions, &Version::name), versions = wordsOf(shot.versions, &Version::version);
-    const auto hidden = wordsOf(shot.hidden, std::identity{}), subjects = wordsOf(options.subjects, std::identity{});
+    DrawingInside unread;
+    return draw(shot, options, stop, false, unread);
+}
 
-    const glbsketch::Camera& camera = shot.camera;
-    const GlbsketchPluginJob job{
-        .at            = {camera.at.x, camera.at.y, camera.at.z},
-        .yaw           = camera.yaw,
-        .pitch         = camera.pitch,
-        .roll          = camera.roll,
-        .width         = camera.width,
-        .lens          = static_cast<std::int32_t>(camera.lens),
-        .keepVerticals = camera.keepVerticals,
-        .sun           = shot.light.sun,
-        .sunYaw        = shot.light.sunYaw,
-        .sunHeight     = shot.light.sunHeight,
-        .sources       = given(sources),
-        .versionsOf    = given(versionsOf),
-        .versions      = given(versions),
-        .hidden        = given(hidden),
-        .pictureWidth  = options.width,
-        .pictureHeight = options.height,
-        .fineness      = options.fineness,
-        .shade         = options.shade,
-        .grid          = options.grid,
-        .occlusion     = options.occlusion,
-        .threads       = options.threads,
-        .line          = options.line,
-        .gridEvery     = options.gridEvery,
-        .subjects      = given(subjects),
-    };
+std::optional<Gap> LibraryScene::gapAt(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, int x, int y) const
+{
+    const GivenJob     given(shot, options, false);
+    GlbsketchPluginGap gap{};
+    if (!m_library->tellsInside() || m_library->m_edge->gapAt(m_scene, &given.job, x, y, &gap) == 0)
+        return std::nullopt;
+    return Gap{gap.turn, gap.turnOfLine, gap.step, gap.stepOfLine};
+}
 
+std::optional<glbsketch::Drawing> LibraryScene::draw(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, const std::stop_token& stop, bool pictures,
+                                                     DrawingInside& inside) const
+{
+    const GivenJob                              given(shot, options, pictures);
     const GlbsketchPlugin&                      edge = *m_library->m_edge;
     const std::unique_ptr<void, void (*)(void*)> stopper(edge.makeStop(), edge.dropStop);
     if (!stopper)
         throw std::bad_alloc();
     const std::stop_callback    passOn(stop, [&] { edge.askToStop(stopper.get()); });
     std::array<char, k_problem> problem{};
-    const std::unique_ptr<void, void (*)(void*)> drawing(edge.draw(m_scene, &job, stopper.get(), problem.data(), problem.size()), edge.dropDrawing);
+    const std::unique_ptr<void, void (*)(void*)> drawing(edge.draw(m_scene, &given.job, stopper.get(), problem.data(), problem.size()), edge.dropDrawing);
     if (!drawing && problem.front() != 0)
         throw std::runtime_error(problem.data());
     if (!drawing)
@@ -197,6 +225,19 @@ std::optional<glbsketch::Drawing> LibraryScene::draw(const glbsketch::Shot& shot
     take("seen", out.seen);
     take("lined", out.lined);
     out.lit = edge.isLit(drawing.get()) != 0;
+
+    inside = {};
+    if (!m_library->tellsInside())
+        return out;
+    inside.stages = {edge.stage(drawing.get(), "looking"), edge.stage(drawing.get(), "lines"), edge.stage(drawing.get(), "pixels")};
+    take("strays", inside.strays);
+    take("slivers", inside.slivers);
+    std::size_t size = 0;
+    if (const float* const distance = edge.numbers(drawing.get(), "distance", &size))
+        inside.distance.assign(distance, distance + size);
+    if (const float* const facing = edge.numbers(drawing.get(), "facing", &size))
+        for (std::size_t i = 0; i < size; i += std::tuple_size_v<decltype(inside.facing)::value_type>)
+            inside.facing.push_back({facing[i], facing[i + 1], facing[i + 2]});
     return out;
 }
 

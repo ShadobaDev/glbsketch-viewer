@@ -98,6 +98,9 @@ public:
     [[nodiscard]] const VersionList&                     versions() const noexcept { return m_versions; }
     [[nodiscard]] const std::string&                     problem() const noexcept { return m_problem; }
 
+    /// How near the pixel at \p x, \p y is to having a line, by the version shown. \see LibraryScene::gapAt()
+    [[nodiscard]] std::optional<Gap> gapAt(int x, int y) const;
+
     /// What is to be seen, another object whenever it changes; null when nothing is drawn yet.
     [[nodiscard]] const std::shared_ptr<const ColouredPicture>& picture() const noexcept { return m_picture; }
     [[nodiscard]] double      colouredIn() const noexcept { return m_coloured; } //!< Milliseconds.
@@ -116,6 +119,7 @@ private:
     void load(const std::string& plugin);
     void take(glbsketch::Scene scene, const std::vector<SceneReader::Read::ByPlugin>& others);
     void takePicture();
+    [[nodiscard]] glbsketch::DrawOptions wholeOptions() const;
     bool colour();
     void writeShots();
 

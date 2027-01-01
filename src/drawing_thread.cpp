@@ -76,22 +76,50 @@ std::optional<DrawingThread::Picture> DrawingThread::pictureOf(const Job& job, c
     Picture out;
     out.coarse = job.coarse;
     for (const auto& scene : job.scenes)
-        out.drawn.push_back({.scene = scene, .drawing = {}, .took = {}, .problem = {}});
-    for (int i = 0; i < job.times; ++i)
+        out.drawn.emplace_back().scene = scene;
+
+    const bool measures      = job.times > 1;
+    auto       noShade       = job.options, noOcclusion = job.options;
+    noShade.shade            = false;
+    noOcclusion.occlusion    = false;
+    const auto draw = [&](Drawn& one, const glbsketch::DrawOptions& options, bool pictures, std::vector<double>& took) { // false when it was stopped
+        DrawingInside inside;
+        const auto    start   = Clock::now();
+        auto          drawing = one.scene->draw(job.shot, options, stop, pictures, inside);
+        if (!drawing)
+            return false;
+        took.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+        if (&took == &one.took) {
+            one.drawing = *std::move(drawing);
+            one.stages.push_back(inside.stages);
+            one.inside = std::move(inside);
+        }
+        return true;
+    };
+    const auto each = [&](const auto& work) { // false when it was stopped
         for (Drawn& one : out.drawn) {
             if (!one.problem.empty())
                 continue;
             try {
-                const auto start   = Clock::now();
-                auto       drawing = one.scene->draw(job.shot, job.options, stop);
-                if (!drawing)
-                    return std::nullopt;
-                one.took.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
-                one.drawing = *std::move(drawing);
+                if (!work(one))
+                    return false;
             } catch (const std::exception& e) { // no memory left, say
                 one.problem = e.what();
             }
         }
+        return true;
+    };
+    for (int i = 0; i < job.times; ++i) {
+        if (!each([&](Drawn& one) { return draw(one, job.options, job.inside && !measures, one.took); }))
+            return std::nullopt;
+        if (measures && job.options.shade && !each([&](Drawn& one) { return draw(one, noShade, false, one.withoutShade); }))
+            return std::nullopt;
+        if (measures && job.options.occlusion && !each([&](Drawn& one) { return draw(one, noOcclusion, false, one.withoutOcclusion); }))
+            return std::nullopt;
+    }
+    const auto addPictures = [&](Drawn& one) { return one.scene->draw(job.shot, job.options, stop, true, one.inside).has_value(); };
+    if (measures && job.inside && !each(addPictures))
+        return std::nullopt;
     return out;
 }
 

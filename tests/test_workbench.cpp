@@ -135,6 +135,24 @@ TEST_F(WorkbenchTest, ComparesTheVersionsChosen)
     EXPECT_EQ(versions.view(), viewer::View::First) << "nothing is left to compare it with";
 }
 
+TEST_F(WorkbenchTest, ShowsTheInsideOnceItIsChosen)
+{
+    m_bench.open(m_file.string());
+    ASSERT_TRUE(untilWhole());
+    const auto& inside = [&]() -> const viewer::DrawingInside& { return m_bench.versions().shown().drawn->inside; };
+    EXPECT_TRUE(inside().distance.empty());
+    const bool tells = m_bench.versions().shown().library->tellsInside();
+    EXPECT_EQ(m_bench.gapAt(k_width / 2, k_height / 2).has_value(), tells);
+
+    m_bench.setPart(viewer::Part::Distance);
+    ASSERT_TRUE(untilWhole());
+    EXPECT_EQ(inside().distance.empty(), !tells);
+    const auto distance = m_bench.picture();
+    m_bench.setPart(viewer::Part::Facing);
+    EXPECT_FALSE(m_bench.isMoving()) << "it is there already";
+    EXPECT_NE(m_bench.picture(), distance);
+}
+
 TEST_F(WorkbenchTest, TellsWhatIsNoPlugIn)
 {
     const auto file = m_folder.path / "broken.so";

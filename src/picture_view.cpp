@@ -21,6 +21,8 @@ namespace viewer {
 
 namespace {
 
+constexpr float k_millimetres = 1000; //!< In a metre.
+
 std::string nameOf(const glbsketch::Object& object)
 {
     return object.version.empty() ? object.name : object.name + '@' + object.version;
@@ -70,15 +72,26 @@ void PictureView::show(ImVec2 by)
         list.AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(m_texture.get())), shownAt, {shownAt.x + shownSize.x, shownAt.y + shownSize.y});
         list.AddCallback(backend.DrawCallback_SetSamplerLinear, nullptr);
     }
-    if (!m_bench.isMoving() && over && (m_underOf != m_bench.changes() || at.x != m_pointer.x || at.y != m_pointer.y)) {
-        m_under   = seenUnder(*m_bench.scene(), m_bench.shot(), shownAt, shownSize, at); // not at every frame: it may go through the whole scene
-        m_pointer = at;
-        m_underOf = m_bench.changes();
-    }
+    if (over && !m_bench.isMoving())
+        lookUnder(shownAt, shownSize, at);
     if (over && !m_bench.isMoving())
         tell(list, {corner.x, end.y}, underPointer({(at.x - shownAt.x) / shownSize.x, (at.y - shownAt.y) / shownSize.y}));
     if (m_mover.clicked() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && m_under)
         m_picked = m_bench.scene()->objects()[m_under->object].name;
+}
+
+/// Finds what is under the pointer \p at, when it is not known yet: not at every frame, as it may go through the whole scene.
+void PictureView::lookUnder(ImVec2 shownAt, ImVec2 shownSize, ImVec2 at)
+{
+    const auto shown = m_bench.versions().shown().scene;
+    const bool moved = m_underOf != m_bench.changes() || at.x != m_pointer.x || at.y != m_pointer.y;
+    if (moved)
+        m_under = seenUnder(*m_bench.scene(), m_bench.shot(), shownAt, shownSize, at);
+    if (moved || m_gapBy.lock() != shown)
+        m_gap = m_bench.gapAt(static_cast<int>((at.x - shownAt.x) / shownSize.x * m_size.x), static_cast<int>((at.y - shownAt.y) / shownSize.y * m_size.y));
+    m_gapBy   = shown;
+    m_pointer = at;
+    m_underOf = m_bench.changes();
 }
 
 /// Gives the screen the workbench's picture, when it is another than it has.
@@ -137,6 +150,10 @@ std::string PictureView::underPointer(ImVec2 place) const
     add("shade", &glbsketch::Drawing::shade);
     add("occlusion", &glbsketch::Drawing::occlusion);
     add("grid", &glbsketch::Drawing::grid);
+    if (const DrawingInside& inside = m_bench.versions().shown().drawn->inside; !inside.strays.empty() && (inside.strays[at] > 0 || inside.slivers[at] > 0))
+        out += inside.strays[at] > 0 ? "   a line went with a stray ray" : "   a line went, too near to a stronger one";
+    if (m_gap)
+        out += std::format("   turn {:.1f} of {:.1f} degrees, step {:.1f} of {:.1f} mm", m_gap->turn, m_gap->turnOfLine, m_gap->step * k_millimetres, m_gap->stepOfLine * k_millimetres);
     if (m_zoom.times() > 0)
         out += std::format("   enlarged {} times", m_zoom.times());
     return out;

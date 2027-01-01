@@ -15,6 +15,8 @@
 #include "picture.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -35,8 +37,8 @@ std::vector<Colour> fillsFor(const std::vector<std::uint8_t>& whose)
     return out;
 }
 
-template <typename ColourOf>
-std::string painted(std::size_t pixels, const std::vector<std::uint8_t>& part, ColourOf colourOf)
+template <typename Value, typename ColourOf>
+std::string painted(std::size_t pixels, const std::vector<Value>& part, ColourOf colourOf)
 {
     std::string out(pixels * k_bytes, static_cast<char>(static_cast<std::uint8_t>(k_paper[0])));
     for (std::size_t i = 0; i < part.size(); ++i) {
@@ -47,9 +49,51 @@ std::string painted(std::size_t pixels, const std::vector<std::uint8_t>& part, C
     return out;
 }
 
+/// The nearest is black and the farthest nearly white. By how many times farther, not by how much: a street and a cup are both told.
+std::string distancePicture(const std::vector<float>& distance, std::size_t pixels)
+{
+    constexpr float k_farthest = 230; // not as white as where there is nothing
+    float           near = INFINITY, far = 0;
+    for (const float d : distance)
+        if (std::isfinite(d)) {
+            near = std::min(near, d);
+            far  = std::max(far, d);
+        }
+    const float times = far > near && near > 0 ? std::log(far / near) : 1;
+    return painted(pixels, distance, [&](float d) {
+        if (!std::isfinite(d))
+            return k_paper;
+        const float grey = near > 0 ? std::round(std::log(d / near) / times * k_farthest) : 0;
+        return Colour{grey, grey, grey};
+    });
+}
+
+/// Red for x, green for y, blue for z: full where it faces that way, none where it faces the other.
+std::string facingPicture(const std::vector<std::array<float, 3>>& facing, std::size_t pixels)
+{
+    return painted(pixels, facing, [](const std::array<float, 3>& way) {
+        constexpr float k_half = 127.5f, k_none = 0.5f; // a way is one long, and that of nothing has no length
+        const auto      part   = [](float share) { return std::round((share + 1) * k_half); };
+        return std::hypot(way[0], way[1], way[2]) < k_none ? k_paper : Colour{part(way[0]), part(way[1]), part(way[2])};
+    });
+}
+
+std::string takenPicture(const std::vector<std::uint8_t>& ink, const DrawingInside& inside)
+{
+    constexpr Colour         k_stray{220, 20, 30}, k_sliver{20, 70, 230};
+    constexpr float          k_pale = 3; // times paler than the ink
+    std::vector<std::size_t> places(inside.strays.size());
+    for (std::size_t i = 0; i < places.size(); ++i)
+        places[i] = i;
+    return painted(ink.size(), places, [&](std::size_t i) {
+        const float line = std::round(ink[i] / k_pale);
+        return inside.strays[i] > 0 ? k_stray : inside.slivers[i] > 0 ? k_sliver : Colour{k_paper[0] - line, k_paper[1] - line, k_paper[2] - line};
+    });
+}
+
 } // namespace
 
-std::string partOf(const glbsketch::Drawing& drawing, Part part)
+std::string partOf(const glbsketch::Drawing& drawing, const DrawingInside& inside, Part part)
 {
     const std::size_t pixels = drawing.ink.size();
     const auto        grey   = [&](const std::vector<std::uint8_t>& bytes) {
@@ -65,6 +109,9 @@ std::string partOf(const glbsketch::Drawing& drawing, Part part)
     case Part::Grid: return grey(drawing.grid);
     case Part::Seen: return whose(drawing.seen);
     case Part::Lined: return whose(drawing.lined);
+    case Part::Distance: return distancePicture(inside.distance, pixels);
+    case Part::Facing: return facingPicture(inside.facing, pixels);
+    case Part::Taken: return takenPicture(drawing.ink, inside);
     case Part::All: break;
     }
     return coloured(drawing, fillsFor(drawing.seen));

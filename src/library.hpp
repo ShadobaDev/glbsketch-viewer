@@ -13,6 +13,8 @@
 #ifndef GLBSKETCH_VIEWER_LIBRARY_HPP
 #define GLBSKETCH_VIEWER_LIBRARY_HPP
 
+#include "drawing_inside.hpp"
+
 #include <glbsketch/drawing.hpp>
 #include <glbsketch/scene.hpp>
 #include <glbsketch/shot.hpp>
@@ -51,6 +53,7 @@ public:
     [[nodiscard]] std::string name() const;       //!< Its version, compiler and build.
     [[nodiscard]] bool measures() const noexcept; //!< Built so that its times say something.
     [[nodiscard]] bool isBuiltIn() const noexcept { return !m_loaded; }
+    [[nodiscard]] bool tellsInside() const noexcept; //!< \see DrawingInside. Not every version does.
 
 private:
     friend class LibraryScene;
@@ -79,6 +82,13 @@ public:
 
     /// As glbsketch::draw(), but what is wrong is a std::runtime_error. A part this version does not know is empty.
     [[nodiscard]] std::optional<glbsketch::Drawing> draw(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, const std::stop_token& stop = {}) const;
+
+    /// The same drawing, and its inside in \p inside. \param pictures Whether its pictures are wanted; they take a little time.
+    [[nodiscard]] std::optional<glbsketch::Drawing> draw(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, const std::stop_token& stop, bool pictures,
+                                                         DrawingInside& inside) const;
+
+    /// At a pixel. Nothing where nothing is, or when this version does not tell.
+    [[nodiscard]] std::optional<Gap> gapAt(const glbsketch::Shot& shot, const glbsketch::DrawOptions& options, int x, int y) const;
 
 private:
     std::shared_ptr<const Library> m_library;

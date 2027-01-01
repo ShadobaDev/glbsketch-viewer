@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -32,6 +33,41 @@ constexpr float k_leastSquare = 0.05f, k_mostSquare = 10;
 constexpr float k_mostYaw = 180, k_mostHeight = 90; //!< Of the sun, in degrees.
 constexpr int   k_mostTimes = 1000;                //!< One picture is drawn to be measured.
 constexpr float k_leastList = 200;                 //!< The height the list of things has at least: the panel is scrolled then.
+
+/// The median of what \p value has of each of \p all.
+template <typename Value>
+double medianOf(const std::vector<Stages>& all, Value Stages::*value)
+{
+    std::vector<double> took;
+    for (const Stages& one : all)
+        took.push_back(one.*value);
+    return timesOf(std::move(took)).median;
+}
+
+/// Where the time went. The lines are always two: nothing below them jumps.
+void showStages(const Version& version)
+{
+    if (!version.library->tellsInside())
+        ImGui::TextDisabled("does not tell its stages");
+    else if (!version.drawn)
+        ImGui::TextDisabled("looking, lines, pixels");
+    else
+        ImGui::Text("looking %.1f, lines %.1f, pixels %.1f ms", medianOf(version.drawn->stages, &Stages::looking), medianOf(version.drawn->stages, &Stages::lines),
+                    medianOf(version.drawn->stages, &Stages::pixels));
+    std::string costs;
+    const auto  add = [&](const char* name, const std::vector<double>& without) {
+        if (!without.empty())
+            costs += std::format("{}{} {:.1f} ms", costs.empty() ? "" : ", ", name, timesOf(version.drawn->took).median - timesOf(without).median);
+    };
+    if (version.drawn) {
+        add("shade", version.drawn->withoutShade);
+        add("occlusion", version.drawn->withoutOcclusion);
+    }
+    if (costs.empty())
+        ImGui::TextDisabled("Measure tells what shade and occlusion cost");
+    else
+        ImGui::Text("of it %s", costs.c_str());
+}
 
 const char* labelOf(const std::string& version) { return version.empty() ? "(no version)" : version.c_str(); }
 
@@ -131,6 +167,7 @@ bool Panel::showVersion(std::size_t at)
     } else {
         ImGui::TextDisabled(version.scene || m_bench.reader().file().empty() ? "not drawn" : "reading...");
     }
+    showStages(version);
     if (at == versions.first())
         return stays;
     if (!version.differs)
@@ -190,11 +227,13 @@ void Panel::showShots()
 
 void Panel::showOptions()
 {
-    constexpr const char* k_parts = "All, coloured\0Ink\0Shade\0Occlusion\0Grid\0Whose surface\0Whose line\0"; // in the order of Part
-    if (int part = static_cast<int>(m_bench.part()); ImGui::Combo("Show", &part, k_parts))
+    constexpr const char* k_parts = "All, coloured\0Ink\0Shade\0Occlusion\0Grid\0Whose surface\0Whose line\0Distance\0Facing\0Lines taken away\0"; // in the order of Part
+    if (int part = static_cast<int>(m_bench.part()); ImGui::Combo("Show", &part, k_parts, static_cast<int>(Part::Taken) + 1)) // all of them at once
         m_bench.setPart(static_cast<Part>(part));
     if ((m_bench.part() == Part::Seen || m_bench.part() == Part::Lined) && m_bench.options().subjects.empty())
         ImGui::TextWrapped("Choose what is told apart: right click on a thing.");
+    if (isOfInside(m_bench.part()))
+        explainInside();
     bool changed = ImGui::Checkbox("Shade", &m_bench.options().shade);
     ImGui::SameLine();
     changed |= ImGui::Checkbox("Occlusion", &m_bench.options().occlusion);
@@ -219,6 +258,22 @@ void Panel::showOptions()
     }
     if (changed)
         m_bench.touch();
+}
+
+void Panel::explainInside()
+{
+    if (m_bench.versions().view() == View::Difference)
+        ImGui::TextWrapped("This is not compared: show 1 or 2.");
+    else if (!m_bench.versions().shown().library->tellsInside())
+        ImGui::TextWrapped("This glbsketch does not tell its inside.");
+    else if (m_bench.part() == Part::Distance)
+        ImGui::TextWrapped("The darker, the nearer.");
+    else if (m_bench.part() == Part::Facing)
+        ImGui::TextWrapped("A colour for each way: red x, green y, blue z.");
+    else
+        ImGui::TextWrapped("Red: with a stray ray. Blue: too near to a stronger line.");
+    if (m_bench.versions().shown().library->tellsInside())
+        ImGui::TextDisabled("It adds to the times, but for Measure's.");
 }
 
 void Panel::showLight()

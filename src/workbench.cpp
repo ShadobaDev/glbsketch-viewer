@@ -141,10 +141,24 @@ bool Workbench::colour()
     if (!drawing || (differs && !first))
         return false;
     const auto start = Clock::now();
-    auto       rgb   = differs ? differencePicture(*first, *drawing, m_part) : partOf(*drawing, m_part);
+    auto       rgb   = differs ? differencePicture(*first, *drawing, m_part) : partOf(*drawing, m_versions.shown().drawn->inside, m_part);
     m_coloured       = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     m_picture        = std::make_shared<const ColouredPicture>(ColouredPicture{drawing->width, drawing->height, std::move(rgb)});
     return true;
+}
+
+glbsketch::DrawOptions Workbench::wholeOptions() const
+{
+    auto options   = m_options;
+    options.width  = m_width;
+    options.height = m_height;
+    return options;
+}
+
+std::optional<Gap> Workbench::gapAt(int x, int y) const
+{
+    const auto& scene = m_versions.shown().scene;
+    return scene ? scene->gapAt(m_shot, wholeOptions(), x, y) : std::nullopt;
 }
 
 void Workbench::ask()
@@ -157,9 +171,7 @@ void Workbench::ask()
         return;
     m_toAsk            = false;
     const bool isWhole = !m_moving || m_alwaysWhole;
-    auto       options = m_options;
-    options.width      = m_width;
-    options.height     = m_height;
+    auto       options = wholeOptions();
     if (!isWhole) {
         const double share = std::sqrt(std::max(k_frame / m_cost, k_leastPixels) / (static_cast<double>(options.width) * options.height));
         const auto   less  = [share](int side) { return std::max(1, static_cast<int>(std::lround(side * std::min(1.0, share)))); };
@@ -177,7 +189,7 @@ void Workbench::ask()
         if (all[i].scene && (m_measures || isShown))
             scenes.push_back(all[i].scene);
     }
-    m_drawing.ask({.scenes = std::move(scenes), .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole, .times = m_times});
+    m_drawing.ask({.scenes = std::move(scenes), .shot = m_shot, .options = options, .finished = m_moving, .coarse = !isWhole, .times = m_times, .inside = isOfInside(m_part)});
     m_times = 1;
 }
 
@@ -205,10 +217,11 @@ void Workbench::setSize(int width, int height)
 
 void Workbench::setPart(Part part)
 {
-    m_part = part;
+    const bool toldInside = isOfInside(m_part);
+    m_part                = part;
     // What is chosen to be looked at is drawn.
     bool* const needed = part == Part::Shade ? &m_options.shade : part == Part::Occlusion ? &m_options.occlusion : part == Part::Grid ? &m_options.grid : nullptr;
-    if (needed && !std::exchange(*needed, true))
+    if ((needed && !std::exchange(*needed, true)) || (isOfInside(part) && !toldInside))
         touch();
     else
         colour();
@@ -249,9 +262,7 @@ void Workbench::measure(int times)
 
 void Workbench::keepShot(const std::string& name)
 {
-    NamedShot kept{name, m_shot, m_options};
-    kept.options.width  = m_width;
-    kept.options.height = m_height;
+    NamedShot kept{name, m_shot, wholeOptions()};
     std::erase_if(m_shots, [&](const NamedShot& one) { return one.name == name; });
     m_shots.push_back(std::move(kept));
     writeShots();

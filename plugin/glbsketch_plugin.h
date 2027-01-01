@@ -47,7 +47,14 @@ typedef struct GlbsketchPluginJob {
     uint32_t             threads;
     float                line, gridEvery;
     GlbsketchPluginNames subjects;
+
+    int32_t insidePictures; /* The parts that tell of the inside are wanted too. */
 } GlbsketchPluginJob;
+
+/* How near a pixel is to having a line: degrees and metres, each with the limit. */
+typedef struct GlbsketchPluginGap {
+    float turn, turnOfLine, step, stepOfLine;
+} GlbsketchPluginGap;
 
 /*
  * What goes wrong is written into `problem`, `room` bytes with the closing zero, and null is given back. What is given by make, read and
@@ -71,6 +78,15 @@ typedef struct GlbsketchPlugin {
     const uint8_t* (*part)(const void* drawing, const char* name, size_t* size);
     int32_t (*isLit)(const void* drawing);
     void (*dropDrawing)(void* drawing);
+
+    /* Of the inside, which not every version tells: 0 when this one does not, and then nothing below says anything. part() has "strays" and "slivers". */
+    int32_t tellsInside;
+    /* Milliseconds of "looking", "lines" or "pixels"; 0 when there is no such stage. */
+    double (*stage)(const void* drawing, const char* name);
+    /* As part(), and how many numbers: "distance", one to a pixel, or "facing", three. */
+    const float* (*numbers)(const void* drawing, const char* name, size_t* size);
+    /* At a pixel. 0 when nothing is there. */
+    int32_t (*gapAt)(const void* scene, const GlbsketchPluginJob* job, int32_t x, int32_t y, GlbsketchPluginGap* gap);
 } GlbsketchPlugin;
 
 typedef const GlbsketchPlugin* (*GlbsketchPluginEntry)(void);

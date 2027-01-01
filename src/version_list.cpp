@@ -135,7 +135,7 @@ const glbsketch::Drawing* VersionList::firstDrawing() const
 
 const glbsketch::Drawing* VersionList::shownDrawing() const
 {
-    const auto& drawn = m_versions[m_view == View::First ? m_first : m_second].drawn;
+    const auto& drawn = shown().drawn;
     return drawn ? &drawn->drawing : nullptr;
 }
 

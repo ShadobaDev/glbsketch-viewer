@@ -46,6 +46,7 @@ public:
 private:
     void                      upload();
     void                      zoom(ImVec2 density, ImVec2 corner, ImVec2 room, ImVec2 by, bool over, bool holds);
+    void                      lookUnder(ImVec2 shownAt, ImVec2 shownSize, ImVec2 at);
     [[nodiscard]] std::string underPointer(ImVec2 place) const;
 
     Workbench&                             m_bench;
@@ -61,7 +62,9 @@ private:
     std::optional<glbsketch::Seen> m_under;          //!< What was under the pointer when it was at m_pointer,
     ImVec2                         m_pointer;
     std::optional<std::size_t>     m_underOf;        //!< and the shot was this one of Workbench::changes(). None: it is to be looked for.
-    std::string                    m_picked;
+    std::optional<Gap>                m_gap;            //!< There,
+    std::weak_ptr<const LibraryScene> m_gapBy;          //!< as this one tells.
+    std::string                       m_picked;
 };
 
 } // namespace viewer

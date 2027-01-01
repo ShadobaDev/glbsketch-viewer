@@ -13,6 +13,7 @@
 #ifndef GLBSKETCH_VIEWER_DRAWING_THREAD_HPP
 #define GLBSKETCH_VIEWER_DRAWING_THREAD_HPP
 
+#include "drawing_inside.hpp"
 #include "library.hpp"
 
 #include <glbsketch/drawing.hpp>
@@ -48,13 +49,18 @@ public:
         /// It is drawn to its end though another is asked for: while the camera moves none would ever be seen otherwise.
         bool finished = false;
         bool coarse   = false; //!< Only told back with the picture.
-        int  times    = 1;     //!< So often each draws it, to be measured.
+        int  times    = 1;     //!< So often each draws it, to be measured, and each time without shade and without occlusion too.
+        bool inside   = false; //!< The pictures of the inside are wanted. They are never made while it is measured.
     };
     /// What one version drew.
     struct Drawn {
         std::shared_ptr<const LibraryScene> scene;
         glbsketch::Drawing                  drawing;
-        std::vector<double>                 took;    //!< Milliseconds of each time it was drawn: glbsketch's work alone.
+        DrawingInside                       inside;
+        std::vector<double>                 took;             //!< Milliseconds of each time it was drawn: glbsketch's work alone.
+        std::vector<Stages>                 stages;           //!< Of each time.
+        std::vector<double>                 withoutShade;     //!< As took; only when it is measured, and there is shade to leave out.
+        std::vector<double>                 withoutOcclusion;
         std::string                         problem; //!< Why there is no drawing; empty when there is one.
     };
     struct Picture {

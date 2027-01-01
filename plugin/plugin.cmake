@@ -12,6 +12,10 @@ function(glbsketch_plugin_in target)
     target_compile_definitions(${target} PRIVATE
         "GLBSKETCH_PLUGIN_NAME=\"${version}, ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, $<CONFIG>\""
         GLBSKETCH_PLUGIN_RELEASE=$<CONFIG:Release>)
+    # What glbsketch tells of its inside is not among its public headers, and not in every version.
+    if(EXISTS "${glbsketch_SOURCE_DIR}/src/inside.hpp")
+        target_compile_definitions(${target} PRIVATE "GLBSKETCH_PLUGIN_INSIDE=\"${glbsketch_SOURCE_DIR}/src/inside.hpp\"")
+    endif()
 endfunction()
 
 # A shared library to be loaded by the window. Several are loaded at once, each with a glbsketch in it, so none shows the others its names.

@@ -56,6 +56,7 @@ inline constexpr unsigned char k_font[k_fontSize] = {
 add_library(window_parts STATIC
     src/camera_mover.cpp src/camera_mover.hpp
     src/drawing_difference.cpp src/drawing_difference.hpp
+    src/drawing_inside.hpp
     src/drawing_part.cpp src/drawing_part.hpp
     src/drawing_thread.cpp src/drawing_thread.hpp
     src/file_watch.cpp src/file_watch.hpp

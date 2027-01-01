@@ -79,8 +79,9 @@ public:
     [[nodiscard]] View                        view() const noexcept { return m_view; }
 
     [[nodiscard]] std::vector<std::shared_ptr<const Library>> plugins() const;
+    [[nodiscard]] const Version&                              shown() const { return m_versions[m_view == View::First ? m_first : m_second]; } //!< Of the difference, the second.
     [[nodiscard]] const glbsketch::Drawing*                   firstDrawing() const; //!< Null when it was not drawn.
-    [[nodiscard]] const glbsketch::Drawing*                   shownDrawing() const; //!< The same; of the difference, the second's.
+    [[nodiscard]] const glbsketch::Drawing*                   shownDrawing() const; //!< The same, of shown().
 
 private:
     void compare(bool isWhole);

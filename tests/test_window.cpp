@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -124,9 +125,33 @@ TEST_F(Drawing, DrawsAsOftenAsAskedToBeMeasured)
     ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
     const auto picture = m_thread.take();
     ASSERT_TRUE(picture);
-    EXPECT_EQ(picture->drawn.at(0).took.size(), 5u);
-    for (const double took : picture->drawn.at(0).took)
+    const auto& drawn = picture->drawn.at(0);
+    EXPECT_EQ(drawn.took.size(), 5u);
+    for (const double took : drawn.took)
         EXPECT_GT(took, 0);
+    EXPECT_EQ(drawn.stages.size(), 5u);
+    EXPECT_EQ(drawn.withoutShade.size(), 5u) << "it is on by default";
+    EXPECT_TRUE(drawn.withoutOcclusion.empty()) << "there is none to leave out";
+    EXPECT_FALSE(drawn.drawing.shade.empty()) << "what is shown is the whole";
+}
+
+TEST_F(Drawing, MakesThePicturesOfTheInsideWhenAskedTo)
+{
+    const bool tells = viewer::Library::builtIn()->tellsInside();
+    for (const int times : {1, 2}) {
+        auto asked              = job(k_small, false);
+        asked.inside            = true;
+        asked.times             = times;
+        asked.options.occlusion = true;
+        m_thread.ask(asked);
+        ASSERT_TRUE(m_drawn.try_acquire_for(k_patience));
+        const auto picture = m_thread.take();
+        ASSERT_TRUE(picture);
+        const auto& drawn = picture->drawn.at(0);
+        EXPECT_EQ(drawn.inside.distance.size(), tells ? drawn.drawing.ink.size() : 0u);
+        EXPECT_EQ(drawn.took.size(), static_cast<std::size_t>(times)) << "the pictures are made apart when it is measured";
+        EXPECT_EQ(drawn.withoutOcclusion.size(), times > 1 ? 2u : 0u);
+    }
 }
 
 TEST_F(Drawing, DrawsWithEachVersion)
@@ -161,14 +186,44 @@ TEST(DrawingPart, ShowsItsBytes)
     drawing.width = 3, drawing.height = 1;
     drawing.ink    = {0, 100, 255};
     drawing.seen   = {0, 1, 13}; // the thirteenth has the first's colour again
-    const auto ink = viewer::partOf(drawing, viewer::Part::Ink);
+    const auto ink = viewer::partOf(drawing, {}, viewer::Part::Ink);
     EXPECT_EQ(ink, std::string(3, '\xFF') + std::string(3, static_cast<char>(155)) + std::string(3, '\0'));
-    EXPECT_EQ(viewer::partOf(drawing, viewer::Part::Shade), std::string(9, '\xFF')) << "what was not asked for";
-    const auto seen = viewer::partOf(drawing, viewer::Part::Seen);
+    EXPECT_EQ(viewer::partOf(drawing, {}, viewer::Part::Shade), std::string(9, '\xFF')) << "what was not asked for";
+    const auto seen = viewer::partOf(drawing, {}, viewer::Part::Seen);
     EXPECT_EQ(seen.substr(0, 3), std::string(3, '\xFF'));
     EXPECT_EQ(static_cast<unsigned char>(seen[3]), static_cast<unsigned char>(viewer::k_paints[0].colour[0]));
     EXPECT_EQ(seen.substr(3, 3), seen.substr(6, 3));
-    EXPECT_EQ(viewer::partOf(drawing, viewer::Part::All).substr(0, 3), std::string(3, '\xFF'));
+    EXPECT_EQ(viewer::partOf(drawing, {}, viewer::Part::All).substr(0, 3), std::string(3, '\xFF'));
+}
+
+TEST(DrawingPart, ShowsTheInside)
+{
+    glbsketch::Drawing drawing;
+    drawing.width = 3, drawing.height = 1;
+    drawing.ink   = {0, 90, 0};
+    viewer::DrawingInside inside;
+    inside.distance = {1, 10, INFINITY};
+    inside.facing   = {{1, 0, 0}, {0, 0, -1}, {0, 0, 0}};
+    inside.strays   = {0, 0, 9};
+    inside.slivers  = {9, 0, 0};
+    const auto pixels = [&](viewer::Part part) {
+        std::vector<int> out;
+        for (const char byte : viewer::partOf(drawing, inside, part))
+            out.push_back(static_cast<unsigned char>(byte));
+        return out;
+    };
+    EXPECT_EQ(pixels(viewer::Part::Distance), (std::vector{0, 0, 0, 230, 230, 230, 255, 255, 255}));
+    EXPECT_EQ(pixels(viewer::Part::Facing), (std::vector{255, 128, 128, 128, 128, 0, 255, 255, 255}));
+    const auto taken = pixels(viewer::Part::Taken);
+    EXPECT_GT(taken[2], taken[0]) << "blue for a sliver";
+    EXPECT_EQ(taken[4], 255 - 30) << "a line that stayed, pale";
+    EXPECT_GT(taken[6], taken[8]) << "red for a stray";
+
+    inside.distance = {2, 2, 2};
+    EXPECT_EQ(pixels(viewer::Part::Distance), std::vector<int>(9, 0)) << "all at one distance";
+    inside = {};
+    for (const auto part : {viewer::Part::Distance, viewer::Part::Facing, viewer::Part::Taken})
+        EXPECT_EQ(pixels(part), std::vector<int>(9, 255)) << "a version that does not tell";
 }
 
 TEST(PictureZoom, EnlargesRoundThePointer)

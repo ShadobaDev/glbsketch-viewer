@@ -62,6 +62,10 @@ shots it is told to keep and, while a plug-in is loaded, a copy of it.
 
 - **A time** is glbsketch's work alone, told apart from the colouring. *Measure* draws the same picture so many times and tells the best, the median and the worst.
   Which glbsketch and compiler it is stands beside them, with a warning when it is not a `Release` build.
+- **Where the time goes:** looking (what each ray meets, and the light and the occlusion there), finding the lines, and gathering the pixels. *Measure* also draws the picture without shade and without
+  occlusion, in turns with the whole, and tells what each costs; of the small work the two share it tells nothing.
+- **The inside of a drawing can be seen:** how far each pixel is, which way the surface there faces, and the lines that were found and taken away, red with a stray ray and blue for being too near to a
+  stronger one. Under the pointer stand the greatest turn and step between the rays there, each with the limit from which there is a line. These pictures take some time of their own, which *Measure* leaves out.
 - **All of glbsketch's options** can be set, and the lights: the sun, and the things that shine. The picture is as large as the window, or of a fixed size, for times to be compared.
 - **A part of the drawing can be seen alone:** the ink, the shade, the occlusion and the grid as their bytes, the darker the more; whose surface and whose line in a colour for each thing told
   apart. For the pixel under the pointer the bytes are told in numbers.
@@ -87,7 +91,7 @@ It is not built unless asked for (`GLBSKETCH_VIEWER_WINDOW`), and the program fo
 A plug-in is a shared library with one glbsketch in it, built by `plugin/` from any version since 0.2.0, or from a folder.
 
 - **Its edge is plain C** (`plugin/glbsketch_plugin.h`), so each may be made by another compiler. The version built in is reached the same way: none has an advantage.
-- **A part a version does not have** is left out, and not compared.
+- **A part a version does not have** is left out, and not compared. Its inside is told by a version that has `src/inside.hpp`; glbsketch promises nothing of that file, so the plug-in's source follows it.
 - **It is code, and runs with the program's rights.** Only what the user names is loaded; none is looked for.
 - **Each has its own copy of the scene** in memory.
 

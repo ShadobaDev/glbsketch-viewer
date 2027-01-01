@@ -43,6 +43,7 @@ private:
     void showShots();
     void showCamera();
     void showOptions();
+    void explainInside();
     void showLight();
     void showThings();
     void showThing(const Thing& thing);
