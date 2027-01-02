@@ -3,6 +3,18 @@
 Changes between releases, for users of glbsketch-viewer. Versioning follows the pre-1.0 rules in
 [TODO.md](TODO.md): breaking changes bump the MINOR, additions and fixes the PATCH.
 
+## [0.1.1]
+
+### Added
+
+- **`glbsketch-window`, for those who develop glbsketch:** a window to walk about in a scene, to measure how long its picture takes, to compare versions of glbsketch, and to see why a line is where
+  it is. With it comes `glbsketch-compare`, which compares them from a command line. For Windows and Linux (x64), in a package of its own; an assistant does not need it.
+
+### Changed
+
+- **A large scene is read two to three times faster,** and takes less memory.
+- **A scene of too many triangles is told with numbers:** how many it has, and the limit.
+
 ## [0.1.0] — 31.12.2026
 
 ### Added

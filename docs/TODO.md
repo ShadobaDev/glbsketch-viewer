@@ -17,6 +17,4 @@ work happens in.
 
 ---
 
-## Later
-
-- A window that follows the file, to watch an assistant work.
+Nothing is planned for now.

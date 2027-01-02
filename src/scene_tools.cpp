@@ -14,6 +14,8 @@
 
 #include "arguments.hpp"
 #include "picture.hpp"
+#include "scene_file.hpp"
+#include "tools_json.hpp"
 
 #include <glbsketch/check.hpp>
 #include <glbsketch/drawing.hpp>
@@ -24,9 +26,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <map>
 #include <numbers>
@@ -35,7 +35,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -64,14 +63,6 @@ constexpr float       k_wallsShare = 0.5f;                      //!< and takes m
 constexpr float       k_sameSpot   = 0.001f;                    //!< Two points nearer than this are one, in metres.
 constexpr float       k_mostStoodBack = 120;                    //!< A wider picture still has the scene in it from as far as this one, in degrees.
 constexpr float       k_airRound   = 1.05f;                     //!< Left round a scene seen whole.
-
-/// What things are filled with when asked for, told by their names.
-struct Paint {
-    const char* name;
-    Colour      colour;
-};
-constexpr std::array<Paint, 12> k_paints{{{"red", {230, 25, 75}}, {"green", {60, 180, 75}}, {"yellow", {255, 225, 25}}, {"blue", {67, 99, 216}}, {"orange", {245, 130, 49}}, {"purple", {145, 30, 180}},
-                                          {"cyan", {66, 212, 244}}, {"magenta", {240, 50, 230}}, {"lime", {191, 239, 69}}, {"pink", {250, 190, 212}}, {"teal", {70, 153, 144}}, {"brown", {154, 99, 36}}}};
 
 /// To the centimetre, with no more digits than it takes.
 std::string number(double v)
@@ -121,22 +112,7 @@ Scene sceneOf(Arguments& given)
     const auto name = given.words("file");
     if (!name)
         throw std::invalid_argument("file is missing: the path of a GLB file.");
-    const std::filesystem::path path(std::u8string(name->begin(), name->end()));
-    std::error_code             failed;
-    if (!std::filesystem::is_regular_file(path, failed)) // a pipe would be waited on for ever
-        throw std::runtime_error("There is no file " + *name + ". Give its whole path.");
-    const auto size = std::filesystem::file_size(path, failed);
-    if (!failed && size > Limits{}.bytes)
-        throw std::runtime_error(std::format("{} is larger than {} MB.", *name, Limits{}.bytes >> 20));
-    std::ifstream     file(path, std::ios::binary);
-    std::vector<char> bytes(failed ? 0 : static_cast<std::size_t>(size));
-    if (failed || !file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
-        throw std::runtime_error("Could not read " + *name + ". If it is being written, try again.");
-    try {
-        return Scene::read(std::as_bytes(std::span(bytes)));
-    } catch (const SceneError& e) {
-        throw std::runtime_error(*name + ": " + e.what() + " If it is being written, try again.");
-    }
+    return readScene(*name);
 }
 
 struct Size {
@@ -628,70 +604,27 @@ json tellAt(const json& arguments)
     return json::array({text(out)});
 }
 
-/// The schema of the arguments that say what is looked at and from where, with \p more of a tool's own.
-json viewSchema(const json& more, const json& required)
+/// What the assistant is told.
+const json& manifest()
 {
-    const auto numbers = [](int count, const char* what) { return json{{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", count}, {"maxItems", count}, {"description", what}}; };
-    const auto names   = [](const char* what) { return json{{"type", "array"}, {"items", {{"type", "string"}}}, {"description", what}}; };
-    const auto one     = [](const char* type, const char* what) { return json{{"type", type}, {"description", what}}; };
-    json       properties{
-        {"file", one("string", "The whole path of a GLB file.")},
-        {"start", {{"type", "string"}, {"enum", {"whole", "eye", "low", "above", "close"}},
-                         {"description", "Where the camera is put: whole, outside the scene with the wall in front hidden, a doll's house; the others near the subject: eye, as somebody standing by; low, from near the floor; "
-                                         "above, over a head; close, its face. With yaw or pitch, the same from the side from which it looks that way, walls and ceiling in the way hidden: whole with yaw 45 and pitch -30 is over a corner. Not given: eye with a subject, else whole."}}},
-        {"subject", one("string", "The thing start is about, or, with from, the thing looked at. Told as \"door@open\", that version is shown. Not given: a person if there is one, else the middle.")},
-        {"from", numbers(3, "In place of start: where the camera stands, x y z in metres. Eyes are at z 1.6.")},
-        {"to", numbers(3, "The point the camera looks at, x y z. In place of yaw and pitch.")},
-        {"yaw", one("number", "0 looks along y, 90 along x.")},
-        {"pitch", one("number", "Above level is more, -88 to 88.")},
-        {"roll", one("number", "The picture leans to the left as it grows.")},
-        {"angle", one("number", "Degrees taken in along the picture's longer side; 60 as a rule.")},
-        {"lens", {{"type", "string"}, {"enum", {"straight", "panorama", "fisheye"}}, {"description", "straight as a rule; the others take in 100 degrees and more."}}},
-        {"upright", one("boolean", "Walls stay upright though the camera looks up or down.")},
-        {"show", names("Versions to show, as \"door@open\". Of a thing with versions, one is shown: the first, unless said here.")},
-        {"hide", names("Things to leave out: a wall in the way. \"door\" is the door in any version, \"door@open\" only the open one.")},
-        {"size", numbers(2, "Width and height of the picture, or of the whole sheet, in pixels, 64 to 2000; [1200, 900] as a rule, [1600, 1200] of a sheet.")},
-        {"grid", one("number", "Draws a grid on flat surfaces, so many metres to a square: 0.5 to judge sizes in a room.")},
-        {"colour", names("Up to 12 things to fill with a colour each, named as in hide; the answer tells which has which. For telling small or crowded things apart.")}};
-    properties.update(more);
-    return {{"type", "object"}, {"properties", properties}, {"required", required}, {"additionalProperties", false}};
+    static const json s_manifest = json::parse(std::begin(k_toolsJson), std::end(k_toolsJson));
+    return s_manifest;
 }
 
 } // namespace
 
 std::vector<Tool> sceneTools()
 {
-    const json points{{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 2}, {"maxItems", 2}}}, {"minItems", 1}, {"maxItems", k_mostPoints},
-                      {"description", "Places in the picture, each [across, down], from [0, 0] at the upper left to [1, 1]."}};
-    json ofAView = json::object(); // what each is, is told once, beside views
-    for (const char* name : {"start", "subject", "from", "to", "yaw", "pitch", "roll", "angle", "lens", "upright", "show", "hide", "grid"})
-        ofAView[name] = json::object();
-    const json views{{"type", "array"}, {"items", {{"type", "object"}, {"properties", ofAView}, {"additionalProperties", false}}}, {"minItems", 1}, {"maxItems", k_mostViews},
-                     {"description", "Several pictures on one sheet, row by row. What a view does not say is as said "
-                                     "beside views: [{\"yaw\": 45, \"pitch\": -30}, {\"yaw\": 225, \"pitch\": -30}, {\"from\": [1, 1, 1.6], \"subject\": \"table\"}]."}};
-    return {
-        {"scene", "What is in a scene",
-         "Tells what is in a GLB file: each thing at the top of the scene with its size and where it stands. Things named door@shut and door@open are versions of one door, of which a picture shows one.",
-         {{"type", "object"}, {"properties", {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}}}}, {"required", json::array({"file"})}, {"additionalProperties", false}}, tellScene},
-        {"check", "Check a scene for mistakes",
-         "Tells which things go through each other, how far one has to move to come free and where they meet, and which hang in the air. It is counted from the shapes, so it finds what is easily missed in a picture. It tells what is so, and you judge: "
-         "a lamp may hang, a person sinks into a seat, a window sits in its wall. Look at each place it tells before calling it a mistake: look with to at that point.",
-         {{"type", "object"},
-          {"properties",
-           {{"file", {{"type", "string"}, {"description", "The whole path of a GLB file."}}},
-            {"show", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Versions to check, as \"door@open\". Of a thing with versions the first is checked, unless said here."}}},
-            {"least", {{"type", "number"}, {"description", "Metres; what comes free by moving less only touches. 0.01 as a rule."}}}}},
-          {"required", json::array({"file"})},
-          {"additionalProperties", false}},
-         tellCheck},
-        {"look", "Look at a scene",
-         "Draws a scene as lines, with grey where things are close together, and tells what is seen in the picture, what is not, and where the camera stood. Everything but file may be left out. To move the camera a little, give "
-         "from, yaw and pitch again with other numbers. To review a scene, ask for several views on one sheet: one side hides what another shows.",
-         viewSchema({{"views", views}}, json::array({"file"})), look},
-        {"at", "What is at a place in the picture",
-         "Tells what thing is at places of a picture, where in the scene that is, and how far. Give the arguments look was given, and the points; of a sheet, those of the one view with its size.",
-         viewSchema({{"points", points}}, json::array({"file", "points"})), tellAt},
-    };
+    const std::map<std::string, json (*)(const json&)> works{{"scene", tellScene}, {"check", tellCheck}, {"look", look}, {"at", tellAt}};
+    std::vector<Tool>                                  out;
+    for (const json& told : manifest()["tools"])
+        out.push_back({told["name"], told["title"], told["description"], told["inputSchema"], works.at(told["name"])});
+    return out;
+}
+
+std::string sceneInstructions()
+{
+    return manifest()["instructions"];
 }
 
 } // namespace viewer

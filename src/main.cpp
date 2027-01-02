@@ -53,6 +53,6 @@ int main(int count, char** words)
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    viewer::McpServer(GLBSKETCH_VIEWER_VERSION, viewer::sceneTools()).serve(std::cin, std::cout);
+    viewer::McpServer(GLBSKETCH_VIEWER_VERSION, viewer::sceneTools(), viewer::sceneInstructions()).serve(std::cin, std::cout);
     return 0;
 }

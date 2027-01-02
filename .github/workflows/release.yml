@@ -62,8 +62,10 @@ jobs:
           mkdir dist
           mv packages/*/* dist/
           ls -l dist
-          test -f "dist/glbsketch-viewer-$version-windows-x64.zip"
-          test -f "dist/glbsketch-viewer-$version-linux-x64.tar.gz"
+          for program in glbsketch-viewer glbsketch-window; do
+            test -f "dist/$program-$version-windows-x64.zip"
+            test -f "dist/$program-$version-linux-x64.tar.gz"
+          done
 
       - name: Publish the GitHub Release
         if: github.ref_type == 'tag'

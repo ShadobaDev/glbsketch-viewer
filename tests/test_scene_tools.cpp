@@ -268,6 +268,35 @@ TEST_F(SceneTools, TellsWhatIsAtPlacesOfThePicture)
     EXPECT_TRUE(has(out, "(0.5, 0.5): \"crate\" at (1.5, 2, 0.5), 2 m from the camera\n(0.5, 0): nothing")) << out;
 }
 
+TEST_F(SceneTools, TakeWhatTheirFileSaysTheyTake)
+{
+    const std::string path = file(u8"room.glb", room());
+    for (const viewer::Tool& tool : viewer::sceneTools()) {
+        const json& declared = tool.schema["properties"];
+        const auto  answers  = [&](const std::string& name, const json& value) {
+            json arguments{{"file", path}};
+            if (declared.contains("points"))
+                arguments["points"] = json::array({{0.5, 0.5}});
+            arguments[name] = value;
+            return told(tool.name, arguments);
+        };
+        for (const auto& [name, schema] : declared.items()) {
+            EXPECT_FALSE(has(answers(name, json::object()), "no argument")) << tool.name << ' ' << name;
+            if (schema.contains("minItems")) {
+                const int         least = schema["minItems"], most = schema["maxItems"];
+                const std::string many  = (least == most ? "" : std::to_string(least) + " to ") + std::to_string(most);
+                EXPECT_TRUE(has(answers(name, json::array()), "a list of " + many + ' ')) << tool.name << ' ' << name;
+            }
+            for (const std::string one : schema.value("enum", json::array()))
+                EXPECT_TRUE(has(answers(name, "none of them"), one)) << tool.name << ' ' << name << ' ' << one;
+        }
+        if (!declared.contains("views"))
+            continue;
+        for (const auto& [name, schema] : declared["views"]["items"]["properties"].items())
+            EXPECT_FALSE(has(answers("views", json::array({{{name, json::object()}}})), "no argument")) << "views, " << name;
+    }
+}
+
 TEST_F(SceneTools, SaysWhatIsWrongWithACall)
 {
     const std::string path    = file(u8"room.glb", room());

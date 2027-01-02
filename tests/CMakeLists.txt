@@ -14,6 +14,14 @@ add_executable(viewer-tests test_mcp_server.cpp test_picture.cpp test_scene_tool
 target_include_directories(viewer-tests SYSTEM PRIVATE "${glbsketch_SOURCE_DIR}/tests") # its glb_builder.hpp makes scenes
 target_link_libraries(viewer-tests PRIVATE viewer miniz viewer_warnings GTest::gtest_main)
 
+if(GLBSKETCH_VIEWER_WINDOW)
+    target_sources(viewer-tests PRIVATE test_library.cpp test_window.cpp test_workbench.cpp)
+    add_glbsketch_plugin(test-plugin)
+    add_dependencies(viewer-tests test-plugin)
+    target_compile_definitions(viewer-tests PRIVATE "TEST_PLUGIN=\"$<TARGET_FILE:test-plugin>\"")
+    target_link_libraries(viewer-tests PRIVATE window_parts)
+endif()
+
 include(GoogleTest)
 gtest_discover_tests(viewer-tests DISCOVERY_MODE PRE_TEST)
 
