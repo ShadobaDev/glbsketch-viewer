@@ -3,7 +3,7 @@
 Changes between releases, for users of glbsketch-viewer. Versioning follows the pre-1.0 rules in
 [TODO.md](TODO.md): breaking changes bump the MINOR, additions and fixes the PATCH.
 
-## [0.1.1]
+## [0.1.1] — 02.01.2027
 
 ### Added
 
